@@ -18,6 +18,11 @@ target_link_libraries(ziliu_tsf_input_privacy_tests PRIVATE ole32 oleaut32 uuid)
 ziliu_configure_target(ziliu_tsf_input_privacy_tests)
 add_test(NAME ziliu_tsf_input_privacy_tests COMMAND ziliu_tsf_input_privacy_tests)
 
+add_executable(ziliu_tsf_left_context_tests tsf_left_context_tests.cpp)
+target_link_libraries(ziliu_tsf_left_context_tests PRIVATE ole32 uuid)
+ziliu_configure_target(ziliu_tsf_left_context_tests)
+add_test(NAME ziliu_tsf_left_context_tests COMMAND ziliu_tsf_left_context_tests)
+
 # A deliberately manual, visible host fixture for guest-only privacy acceptance.
 # It is excluded from normal builds and is not part of the product/package payload.
 add_executable(ziliu_alpha_input_scope_host WIN32 EXCLUDE_FROM_ALL alpha_input_scope_host.cpp)

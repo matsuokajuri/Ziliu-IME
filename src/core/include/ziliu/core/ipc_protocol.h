@@ -11,7 +11,7 @@
 
 namespace ziliu::core::ipc {
 
-inline constexpr std::uint16_t kProtocolVersion = 12;
+inline constexpr std::uint16_t kProtocolVersion = 13;
 inline constexpr std::uint16_t kOldestCompatibleProtocolVersion = 4;
 inline constexpr std::size_t kMaximumMessageBytes = 64U * 1024U;
 inline constexpr std::size_t kMaximumThemeChunkBytes = 60U * 1024U;
@@ -19,6 +19,9 @@ inline constexpr std::size_t kMaximumCandidatesPerPage = 9;
 inline constexpr std::size_t kMaximumCandidateWindowPages = 5;
 inline constexpr std::size_t kMaximumCandidates =
     kMaximumCandidatesPerPage * kMaximumCandidateWindowPages;
+// Protocol v13: at most this many UTF-16 code units of ordinary-field text
+// immediately before the caret. Matches the Cassotis engine's left-context cap.
+inline constexpr std::size_t kMaximumLeftContextCharacters = 64;
 
 enum class Command : std::uint16_t {
   kPing = 1,
@@ -40,6 +43,7 @@ enum class Command : std::uint16_t {
   kOpenQuickMenu = 17,
   kRunMenuAction = 18,
   kGetSessionState = 19,
+  kSetLeftContext = 20,
 };
 
 enum class Status : std::uint16_t {
@@ -62,6 +66,9 @@ struct Request {
   std::string resource;
   std::int32_t point_x = 0;
   std::int32_t point_y = 0;
+  // Protocol v13: only kSetLeftContext may carry text. TIP sends it for
+  // ordinary (non-restricted) fields only; the Broker never persists it.
+  std::wstring left_context;
 };
 
 struct Response {

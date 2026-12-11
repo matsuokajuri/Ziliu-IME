@@ -19,7 +19,7 @@ std::uint64_t SessionHost::CreateSession(bool restricted) {
     return 0;
   }
   const std::uint64_t session_id = next_session_id_++;
-  sessions_.emplace(session_id, Session(std::move(engine)));
+  sessions_.emplace(session_id, Session(std::move(engine), restricted));
   return session_id;
 }
 
@@ -55,6 +55,11 @@ ipc::Response SessionHost::Handle(const ipc::Request& request) {
   }
   Session& session = found->second;
   Engine& engine = *session.engine;
+  if (request.command != ipc::Command::kCloseSession && !engine.Healthy()) {
+    sessions_.erase(found);
+    response.status = ipc::Status::kSessionNotFound;
+    return response;
+  }
   if (request.command == ipc::Command::kGetSessionState) {
     if (request.value != 0 || !request.theme_id.empty() || !request.resource.empty() ||
         request.point_x != 0 || request.point_y != 0) {
@@ -131,6 +136,17 @@ ipc::Response SessionHost::Handle(const ipc::Request& request) {
     case ipc::Command::kSetChineseCandidatesOnly:
       advance_revisions(false);
       engine.SetChineseCandidatesOnly(request.value != 0);
+      response.consumed = true;
+      break;
+    case ipc::Command::kSetLeftContext:
+      // Restricted fields must never feed document text to an engine, even if
+      // a client misbehaves; drop it instead of failing the session.
+      if (session.restricted) {
+        response.consumed = false;
+        break;
+      }
+      advance_revisions(false);
+      engine.SetLeftContext(request.left_context);
       response.consumed = true;
       break;
     case ipc::Command::kInputSeparator:

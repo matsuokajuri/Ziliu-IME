@@ -252,6 +252,7 @@ bool IsKnownCommand(Command command) {
     case Command::kOpenQuickMenu:
     case Command::kRunMenuAction:
     case Command::kGetSessionState:
+    case Command::kSetLeftContext:
       return true;
   }
   return false;
@@ -267,6 +268,29 @@ bool IsKnownStatus(Status status) {
       return true;
   }
   return false;
+}
+
+bool IsValidLeftContext(Command command, std::wstring_view text) {
+  if (text.empty()) {
+    return true;
+  }
+  if (command != Command::kSetLeftContext || text.size() > kMaximumLeftContextCharacters) {
+    return false;
+  }
+  for (std::size_t index = 0; index < text.size(); ++index) {
+    const auto unit = static_cast<std::uint32_t>(text[index]);
+    if (unit == 0) {
+      return false;
+    }
+    if (unit >= 0xD800U && unit <= 0xDBFFU) {
+      if (++index == text.size() || text[index] < 0xDC00 || text[index] > 0xDFFF) {
+        return false;
+      }
+    } else if (unit >= 0xDC00U && unit <= 0xDFFFU) {
+      return false;
+    }
+  }
+  return true;
 }
 
 bool IsSupportedProtocolVersion(std::uint16_t version) {
@@ -291,6 +315,9 @@ bool EncodeRequest(const Request& request, std::uint16_t protocol_version,
       (request.command == Command::kOpenQuickMenu && protocol_version < 8) ||
       (request.command == Command::kRunMenuAction && protocol_version < 8) ||
       (request.command == Command::kGetSessionState && protocol_version < 12) ||
+      (request.command == Command::kSetLeftContext && protocol_version < 13) ||
+      !IsValidLeftContext(request.command, request.left_context) ||
+      (protocol_version < 13 && !request.left_context.empty()) ||
       (request.command == Command::kCreateSession && request.value != 0 &&
        protocol_version < 7) ||
       (protocol_version < 8 && (!request.theme_id.empty() || !request.resource.empty() ||
@@ -311,6 +338,9 @@ bool EncodeRequest(const Request& request, std::uint16_t protocol_version,
   if (protocol_version >= 8) {
     writer.Integer(std::bit_cast<std::uint32_t>(request.point_x));
     writer.Integer(std::bit_cast<std::uint32_t>(request.point_y));
+  }
+  if (protocol_version >= 13 && !writer.String(request.left_context)) {
+    return false;
   }
   *bytes = std::move(writer).Take();
   return bytes->size() <= kMaximumMessageBytes;
@@ -338,6 +368,7 @@ bool DecodeRequest(std::span<const std::byte> bytes, Request* request,
       (version >= 8 && (!reader.Utf8String(&decoded.theme_id) ||
                         !reader.Utf8String(&decoded.resource) ||
                         !reader.Integer(&point_x) || !reader.Integer(&point_y))) ||
+      (version >= 13 && !reader.String(&decoded.left_context)) ||
       !reader.finished() || magic != kRequestMagic ||
       !IsSupportedProtocolVersion(version)) {
     return false;
@@ -353,6 +384,8 @@ bool DecodeRequest(std::span<const std::byte> bytes, Request* request,
       (decoded.command == Command::kOpenQuickMenu && version < 8) ||
       (decoded.command == Command::kRunMenuAction && version < 8) ||
       (decoded.command == Command::kGetSessionState && version < 12) ||
+      (decoded.command == Command::kSetLeftContext && version < 13) ||
+      !IsValidLeftContext(decoded.command, decoded.left_context) ||
       (decoded.command == Command::kCreateSession && decoded.value != 0 && version < 7)) {
     return false;
   }

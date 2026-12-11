@@ -7,6 +7,9 @@
 #include <cstdlib>
 #include <iostream>
 #include <limits>
+#include <vector>
+#include <string>
+#include <memory>
 #include <string_view>
 #include <utility>
 
@@ -68,6 +71,105 @@ class PairedEpochTestEngine final : public UnversionedTestEngine {
  private:
   mutable std::uint64_t epoch_ = 2;
 };
+
+class LeftContextTestEngine final : public UnversionedTestEngine {
+ public:
+  explicit LeftContextTestEngine(std::wstring& sink) : sink_(sink) {}
+  void SetLeftContext(std::wstring_view text) override { sink_ = text; }
+ private:
+  std::wstring& sink_;
+};
+
+void TestLeftContext() {
+  using ziliu::core::SessionHost;
+  using ziliu::core::ipc::Command;
+  using ziliu::core::ipc::Request;
+  using ziliu::core::ipc::Status;
+  namespace ipc = ziliu::core::ipc;
+
+  std::wstring ordinary_sink = L"untouched";
+  std::wstring restricted_sink = L"untouched";
+  SessionHost host([&](bool restricted) -> std::unique_ptr<ziliu::core::Engine> {
+    return std::make_unique<LeftContextTestEngine>(restricted ? restricted_sink : ordinary_sink);
+  });
+  const auto ordinary = host.Handle({1, 0, Command::kCreateSession, 0});
+  const auto restricted = host.Handle({2, 0, Command::kCreateSession, 1});
+  Expect(ordinary.status == Status::kOk && restricted.status == Status::kOk,
+         "left-context fixture sessions are created");
+
+  Request request{3, ordinary.session_id, Command::kSetLeftContext, 0};
+  request.left_context = L"汽车的";
+  const auto forwarded = host.Handle(request);
+  Expect(forwarded.status == Status::kOk && forwarded.consumed && ordinary_sink == L"汽车的",
+         "ordinary sessions forward left context to the engine");
+  request.left_context.clear();
+  Expect(host.Handle(request).consumed && ordinary_sink.empty(),
+         "an empty left context clears the previous one");
+
+  Request private_request{4, restricted.session_id, Command::kSetLeftContext, 0};
+  private_request.left_context = L"secret";
+  const auto dropped = host.Handle(private_request);
+  Expect(dropped.status == Status::kOk && !dropped.consumed && restricted_sink == L"untouched",
+         "restricted sessions never pass document text to the engine");
+
+  // Wire format: v13 round trip, bounded, well-formed, and command-scoped.
+  Request wire{5, 9, Command::kSetLeftContext, 0};
+  wire.left_context = L"油箱";
+  wire.left_context.push_back(static_cast<wchar_t>(0xD83D));
+  wire.left_context.push_back(static_cast<wchar_t>(0xDE00));
+  std::vector<std::byte> bytes;
+  Request decoded;
+  Expect(ipc::EncodeRequest(wire, &bytes) && ipc::DecodeRequest(bytes, &decoded) &&
+             decoded.command == Command::kSetLeftContext &&
+             decoded.left_context == wire.left_context,
+         "left context round-trips over protocol v13");
+  Expect(!ipc::EncodeRequest(wire, 12, &bytes), "protocol v12 cannot carry left context");
+  Request oversized = wire;
+  oversized.left_context.assign(ipc::kMaximumLeftContextCharacters + 1, L'字');
+  Expect(!ipc::EncodeRequest(oversized, &bytes), "left context is bounded");
+  oversized.left_context.assign(ipc::kMaximumLeftContextCharacters, L'字');
+  Expect(ipc::EncodeRequest(oversized, &bytes), "left context at the bound is accepted");
+  Request lone = wire;
+  lone.left_context = L"a";
+  lone.left_context.push_back(static_cast<wchar_t>(0xD800));
+  Expect(!ipc::EncodeRequest(lone, &bytes), "ill-formed UTF-16 left context is rejected");
+  Request misplaced{6, 9, Command::kInputLetter, L'a'};
+  misplaced.left_context = L"x";
+  Expect(!ipc::EncodeRequest(misplaced, &bytes),
+         "only kSetLeftContext may carry left-context text");
+  Request plain{7, 9, Command::kInputLetter, L'a'};
+  Expect(ipc::EncodeRequest(plain, 12, &bytes) && ipc::DecodeRequest(bytes, &decoded) &&
+             decoded.left_context.empty(),
+         "older-protocol requests still decode");
+}
+
+class HealthTestEngine final : public UnversionedTestEngine {
+ public:
+  explicit HealthTestEngine(const bool& healthy) : healthy_(healthy) {}
+  bool Healthy() const noexcept override { return healthy_; }
+ private:
+  const bool& healthy_;
+};
+
+void TestUnhealthyEngineDropsSession() {
+  using ziliu::core::SessionHost;
+  using ziliu::core::ipc::Command;
+  using ziliu::core::ipc::Status;
+  bool healthy = true;
+  SessionHost host([&](bool) -> std::unique_ptr<ziliu::core::Engine> {
+    return std::make_unique<HealthTestEngine>(healthy);
+  });
+  const auto created = host.Handle({1, 0, Command::kCreateSession, 0});
+  Expect(host.Handle({2, created.session_id, Command::kInputLetter, L'n'}).status == Status::kOk,
+         "healthy engine serves input");
+  healthy = false;
+  Expect(host.Handle({3, created.session_id, Command::kInputLetter, L'i'}).status ==
+             Status::kSessionNotFound && host.session_count() == 0,
+         "an engine whose backend died is dropped so the client recreates its session");
+  Expect(host.Handle({4, created.session_id, Command::kInputLetter, L'i'}).status ==
+             Status::kSessionNotFound,
+         "the dropped session stays gone");
+}
 
 void TestDictionaryAvailability() {
   using namespace ziliu::core;
@@ -147,6 +249,8 @@ void TestDictionaryAvailability() {
 
 int main() {
   TestDictionaryAvailability();
+  TestLeftContext();
+  TestUnhealthyEngineDropsSession();
   auto engine = ziliu::core::CreateStubEngine();
   Expect(engine->DictionaryEpoch() == 1, "immutable Stub dictionary has a stable generation");
 

@@ -67,6 +67,7 @@ class TextService final : public ITfTextInputProcessorEx,
   HRESULT HandleKeyDown(TfEditCookie cookie, ITfContext* context, WPARAM key, BOOL* eaten);
   HRESULT HandleKeyUp(TfEditCookie cookie, ITfContext* context, WPARAM key, BOOL* eaten);
   HRESULT ProcessKeyDown(ITfContext* context, WPARAM key, bool shifted, BOOL* eaten);
+  bool SyncLeftContext(TfEditCookie cookie, ITfContext* context, WPARAM key);
   HRESULT ReplayStartupKeys(TfEditCookie cookie, ITfContext* context,
                             std::uint64_t generation);
   HRESULT FallbackStartupKeys(TfEditCookie cookie, ITfContext* context,

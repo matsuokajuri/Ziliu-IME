@@ -70,6 +70,14 @@ class Engine {
   virtual void SetChineseCandidatesOnly(bool enabled) = 0;
   virtual SelectionResult Select(std::size_t candidate_index) = 0;
   [[nodiscard]] virtual CompositionSnapshot Snapshot() const = 0;
+  // Ordinary-field text immediately before the caret (bounded, may be empty),
+  // sent before a new composition starts. Engines that rank with context use
+  // it for the next composition only; others ignore it. Never persist it.
+  virtual void SetLeftContext(std::wstring_view text) { static_cast<void>(text); }
+  // False once the engine can no longer serve this session (for example its
+  // backing process restarted). The host then drops the session so the client
+  // creates a fresh one instead of talking to a dead engine forever.
+  [[nodiscard]] virtual bool Healthy() const noexcept { return true; }
   // Zero means no trustworthy dictionary generation is available. Nonzero
   // generations must never be reused after a dictionary mutation, including
   // learning in another session or background work. Scope: broker + session.

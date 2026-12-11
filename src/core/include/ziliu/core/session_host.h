@@ -48,9 +48,11 @@ class SessionHost final {
 
  private:
   struct Session final {
-    explicit Session(std::unique_ptr<Engine> value) : engine(std::move(value)) {}
+    Session(std::unique_ptr<Engine> value, bool is_restricted)
+        : engine(std::move(value)), restricted(is_restricted) {}
 
     std::unique_ptr<Engine> engine;
+    bool restricted = false;
     std::uint64_t input_revision = 1;
     std::uint64_t candidate_revision = 1;
   };

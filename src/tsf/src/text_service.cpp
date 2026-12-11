@@ -1,6 +1,7 @@
 #include "ziliu/tsf/text_service.h"
 #include "commit_caret.h"
 #include "input_privacy.h"
+#include "left_context.h"
 #include "startup_key_queue.h"
 
 #include "ziliu/core/ipc_protocol.h"
@@ -1454,7 +1455,38 @@ HRESULT TextService::HandleKeyDown(TfEditCookie cookie, ITfContext* context,
     QueueStartupKey(cookie, context, wparam, shifted, eaten);
     return S_OK;
   }
+  if (!SyncLeftContext(cookie, context, wparam)) {
+    // The engine behind this session is gone (e.g. its process is restarting).
+    // Start over and buffer the key until a fresh session is ready, instead of
+    // leaking it to the document as a raw letter.
+    AbandonSession(context);
+    if (!AllowKeyInContext(context, &cookie)) {
+      return S_OK;
+    }
+    QueueStartupKey(cookie, context, wparam, shifted, eaten);
+    return S_OK;
+  }
   return ProcessKeyDown(context, wparam, shifted, eaten);
+}
+
+bool TextService::SyncLeftContext(TfEditCookie cookie, ITfContext* context, WPARAM key) {
+  // Only when a new composition is about to start in an ordinary field. The
+  // privacy class was established for this key under the same edit cookie.
+  if (state_->session_id == 0 || !IsLetterKey(key) || !state_->snapshot.preedit.empty() ||
+      state_->key_privacy != detail::InputPrivacy::kOrdinary ||
+      state_->key_context.Get() != context || !IsFocusedContext(context)) {
+    return true;
+  }
+  core::ipc::Request request{state_->request_id++, state_->session_id,
+                             core::ipc::Command::kSetLeftContext, 0};
+  request.left_context =
+      detail::ReadLeftContext(context, cookie, core::ipc::kMaximumLeftContextCharacters);
+  // Best effort: an older Broker or a failed exchange just means no context.
+  const auto response = state_->client.Exchange(request);
+  SecureZeroMemory(request.left_context.data(),
+                   request.left_context.size() * sizeof(wchar_t));
+  return !response.has_value() ||
+         response->status != core::ipc::Status::kSessionNotFound;
 }
 
 HRESULT TextService::ProcessKeyDown(ITfContext* context, WPARAM wparam, bool shifted,
@@ -1582,6 +1614,23 @@ HRESULT TextService::ReplayStartupKeys(TfEditCookie cookie, ITfContext* context,
       return S_OK;
     }
     BOOL replay_eaten = FALSE;
+    if (!SyncLeftContext(cookie, context, static_cast<WPARAM>(key.key))) {
+      // Engine lost between session creation and replay (the Broker already
+      // dropped the session). Requeue the unreplayed keys and retry with a
+      // fresh session on the next timer tick.
+      state_->session_id = 0;
+      state_->snapshot = {};
+      for (std::size_t tail = index; tail < pending.size(); ++tail) {
+        const detail::StartupKey& queued = pending[tail];
+        if (!state_->startup_keys.Push(queued.key, queued.shifted, queued.effect)) {
+          break;
+        }
+      }
+      if (!ScheduleStartupReplay()) {
+        return FallbackStartupKeys(cookie, context, generation);
+      }
+      return S_OK;
+    }
     const HRESULT result = ProcessKeyDown(context, static_cast<WPARAM>(key.key),
                                           key.shifted, &replay_eaten);
     if (FAILED(result)) {
