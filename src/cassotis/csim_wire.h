@@ -19,7 +19,9 @@ inline constexpr std::uint32_t kMaxText = 1024u * 1024u;
 enum Message : std::uint16_t {
   kPing = 3, kPong = 4, kCreate = 5, kDestroy = 6, kReset = 7,
   kActive = 8, kSurrounding = 9, kKey = 10, kResult = 11, kGetState = 12, kSetState = 13,
-  kPoll = 17
+  kPoll = 17,
+  // Ziliu private: captured short-word ranking groups (ZiliuCassotisHost.lpr).
+  kZiliuTrace = 200, kZiliuTraceResult = 201
 };
 enum Key : std::uint16_t {
   kText = 0, kBackspace = 1, kEnter = 3, kSpace = 5, kLeft = 7,

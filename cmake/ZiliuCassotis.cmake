@@ -12,7 +12,8 @@ foreach(asset IN ITEMS ZiliuCassotisHost.exe dict_sc.db dict_tc.db
   endif()
 endforeach()
 
-add_library(ziliu_cassotis_engine STATIC "${PROJECT_SOURCE_DIR}/src/cassotis/cassotis_engine.cpp")
+add_library(ziliu_cassotis_engine STATIC "${PROJECT_SOURCE_DIR}/src/cassotis/cassotis_engine.cpp"
+  "${PROJECT_SOURCE_DIR}/src/cassotis/cassotis_update.cpp")
 target_include_directories(ziliu_cassotis_engine PUBLIC "${PROJECT_SOURCE_DIR}/src/cassotis")
 target_link_libraries(ziliu_cassotis_engine PUBLIC ziliu_core)
 ziliu_configure_target(ziliu_cassotis_engine)

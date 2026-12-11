@@ -1,5 +1,6 @@
 #ifdef ZILIU_ENABLE_CASSOTIS
 #include "cassotis_engine.h"
+#include "cassotis_update.h"
 #else
 #include "ziliu/broker/rime_engine.h"
 #endif
@@ -13,6 +14,8 @@
 
 #include <array>
 #include <algorithm>
+#include <chrono>
+#include <thread>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -195,6 +198,10 @@ bool RunMenuActionForClient(std::uint32_t action) {
 }
 
 #ifdef ZILIU_ENABLE_CASSOTIS
+namespace update = ziliu::cassotis::update;
+
+ziliu::cassotis::Backend g_backend;
+
 ziliu::core::SessionHost::EngineFactory BrokerEngineFactory() {
   std::array<wchar_t, 32768> executable{};
   const DWORD length = GetModuleFileNameW(nullptr, executable.data(),
@@ -202,16 +209,98 @@ ziliu::core::SessionHost::EngineFactory BrokerEngineFactory() {
   if (length == 0 || length >= executable.size()) {
     return {};
   }
-  const auto settings_path = SettingsFilePath();
-  if (!settings_path.has_value()) {
+  const auto paths = update::DefaultPaths();
+  if (!paths.has_value()) {
     return {};
   }
+  // An update staged while no Broker ran is installed before the host starts.
+  ziliu::cassotis::HostOptions options;
+  options.personal_ranker = paths->active_ranker();
+  const auto installed = update::InstallPending(*paths);
+  if (installed.ok) options.user_patch = installed.patch;
   const auto runtime = std::filesystem::path(executable.data()).parent_path() / L"cassotis";
-  const auto user_database = settings_path->parent_path() / L"Cassotis" / L"user.db";
-  return ziliu::cassotis::CreateEngineFactory(runtime / L"ZiliuCassotisHost.exe",
+  g_backend = ziliu::cassotis::CreateBackend(runtime / L"ZiliuCassotisHost.exe",
                                              runtime / L"dict_sc.db", runtime / L"dict_tc.db",
-                                             user_database);
+                                             paths->user_db(), std::move(options));
+  return g_backend.factory;
 }
+
+// Installs updates staged by ZiliuUpdate while the Broker runs. It waits on a
+// named event (no polling while nothing is pending), then for the user to be
+// idle, and swaps the files while the ordinary host is stopped. A host that
+// does not come back within a minute is rolled back automatically.
+class UpdateInstaller final {
+ public:
+  explicit UpdateInstaller(const ziliu::ipc::PipeServer& server) : server_(server) {
+    staged_ = CreateEventW(nullptr, FALSE, FALSE, update::kStagedEventName);
+    stop_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (staged_ != nullptr && stop_ != nullptr && g_backend.restart_with) {
+      thread_ = std::jthread([this] { Run(); });
+    }
+  }
+  ~UpdateInstaller() {
+    if (stop_ != nullptr) SetEvent(stop_);
+    if (thread_.joinable()) thread_.join();
+    if (staged_ != nullptr) CloseHandle(staged_);
+    if (stop_ != nullptr) CloseHandle(stop_);
+  }
+  UpdateInstaller(const UpdateInstaller&) = delete;
+  UpdateInstaller& operator=(const UpdateInstaller&) = delete;
+
+ private:
+  static constexpr std::uint64_t kIdleMilliseconds = 3 * 60 * 1000;
+
+  void Run() {
+    const HANDLE handles[] = {stop_, staged_};
+    for (;;) {
+      const auto paths = update::DefaultPaths();
+      const bool pending =
+          paths.has_value() && update::CheckPending(*paths) != update::Pending::kNone;
+      // Only while something is pending: re-check once a minute for idleness.
+      const DWORD wait = WaitForMultipleObjects(2, handles, FALSE, pending ? 60'000 : INFINITE);
+      if (wait == WAIT_OBJECT_0) return;
+      if (!pending && wait != WAIT_OBJECT_0 + 1) continue;
+      if (!paths.has_value() || update::CheckPending(*paths) == update::Pending::kNone) continue;
+      const auto now = static_cast<std::uint64_t>(
+          std::chrono::duration_cast<std::chrono::milliseconds>(
+              std::chrono::steady_clock::now().time_since_epoch())
+              .count());
+      const auto last = server_.last_request_ms();
+      if (server_.any_composing() || (last != 0 && now - last < kIdleMilliseconds)) continue;
+      Install(*paths);
+    }
+  }
+
+  void Install(const update::Paths& paths) {
+    const bool rollback = update::CheckPending(paths) == update::Pending::kRollback;
+    update::InstallResult result;
+    if (!g_backend.restart_with([&] {
+          result = update::InstallPending(paths);
+          return result.ok ? result.patch : std::filesystem::path{};
+        })) {
+      return;  // The host was busy; try again on the next idle check.
+    }
+    if (g_backend.wait_ready(60'000)) {
+      if (result.ok && !result.patch.empty()) {
+        std::error_code error;
+        std::filesystem::remove(result.patch, error);  // Applied once; never again.
+      }
+      return;
+    }
+    if (rollback || !result.ok) return;  // Nothing better to go back to.
+    update::AppendHistory(paths, "new host did not start; rolling back automatically");
+    static_cast<void>(update::RequestRollback(paths));
+    static_cast<void>(g_backend.restart_with([&] {
+      static_cast<void>(update::Rollback(paths));
+      return std::filesystem::path{};
+    }));
+  }
+
+  const ziliu::ipc::PipeServer& server_;
+  HANDLE staged_ = nullptr;
+  HANDLE stop_ = nullptr;
+  std::jthread thread_;
+};
 #else
 ziliu::core::SessionHost::EngineFactory BrokerEngineFactory() {
   ziliu::broker::WarmUpEngineRuntime();
@@ -250,6 +339,9 @@ int RunBroker() {
   });
   server.SetUsageObserver(
       [&usage_writer](ziliu::core::usage::Event&& event) { usage_writer.Submit(std::move(event)); });
+#ifdef ZILIU_ENABLE_CASSOTIS
+  UpdateInstaller installer(server);
+#endif
   const int result = server.Run();
   CloseHandle(mutex);
   return result;

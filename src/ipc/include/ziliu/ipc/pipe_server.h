@@ -41,6 +41,12 @@ class PipeServer final {
     session_host_.SetUsageObserver(std::move(observer));
   }
 
+  // Thread-safe idle signals (see SessionHost).
+  [[nodiscard]] std::uint64_t last_request_ms() const noexcept {
+    return session_host_.last_request_ms();
+  }
+  [[nodiscard]] bool any_composing() const noexcept { return session_host_.any_composing(); }
+
   [[nodiscard]] int Run();
   void Stop();
 

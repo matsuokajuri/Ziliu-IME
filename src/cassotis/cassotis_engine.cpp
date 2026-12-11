@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cwchar>
+#include <cmath>
 #include <atomic>
 #include <chrono>
 #include <limits>
@@ -69,6 +71,17 @@ class AttributeList {
   LPPROC_THREAD_ATTRIBUTE_LIST list_ = nullptr;
 };
 
+struct HostFeatures {
+  bool personal_ranker = false;
+  bool user_patch = false;
+  bool ranking_trace = false;
+};
+
+// Asks the host binary which Ziliu extensions it has ("--ziliu-features").
+// Older hosts reject the argument and report none, so a new Broker never sends
+// them a private request (which they would treat as a protocol error).
+HostFeatures QueryHostFeatures(const std::filesystem::path& exe);
+
 std::wstring Quote(const std::wstring& value) {
   std::wstring output = L"\"";
   std::size_t slashes = 0;
@@ -98,8 +111,10 @@ std::wstring Quote(const std::wstring& value) {
 class Transport {
  public:
   Transport(std::filesystem::path exe, std::filesystem::path sc, std::filesystem::path tc,
-            std::filesystem::path user)
-      : exe_(std::move(exe)), sc_(std::move(sc)), tc_(std::move(tc)), user_(std::move(user)) {}
+            std::filesystem::path user, HostOptions options = {})
+      : exe_(std::move(exe)), sc_(std::move(sc)), tc_(std::move(tc)), user_(std::move(user)),
+        personal_ranker_(std::move(options.personal_ranker)),
+        pending_patch_(std::move(options.user_patch)) {}
 
   ~Transport() {
     {
@@ -113,6 +128,37 @@ class Transport {
   }
 
   [[nodiscard]] bool learning() const noexcept { return !user_.empty(); }
+  [[nodiscard]] bool ranking_trace() const noexcept { return trace_supported_.load(); }
+
+  // Planned restart for an engine update; see Backend::restart_with.
+  bool RestartWith(const std::function<std::filesystem::path()>& swap) {
+    std::unique_lock operation(operations, std::defer_lock);
+    if (!operation.try_lock_for(2s)) return false;
+    Kill();
+    {
+      std::lock_guard lock(lifecycle_);
+      stop_recorded_ = true;  // Planned: no failure, no backoff.
+      next_attempt_ = Clock::now();
+    }
+    auto patch = swap ? swap() : std::filesystem::path{};
+    {
+      std::lock_guard lock(lifecycle_);
+      pending_patch_ = std::move(patch);
+    }
+    operation.unlock();
+    EnsureRunning();
+    return true;
+  }
+
+  bool WaitReady(unsigned timeout_ms) {
+    const auto until = Clock::now() + std::chrono::milliseconds(timeout_ms);
+    while (Clock::now() < until) {
+      if (ready_.load()) return true;
+      EnsureRunning();
+      std::this_thread::sleep_for(50ms);
+    }
+    return ready_.load();
+  }
   [[nodiscard]] bool ready() const noexcept { return ready_.load(); }
   [[nodiscard]] std::uint64_t incarnation() const noexcept { return incarnation_.load(); }
   [[nodiscard]] std::uint64_t revision() const noexcept { return revision_.load(); }
@@ -231,6 +277,11 @@ class Transport {
     bool started = false;
     try {
       const auto deadline = Clock::now() + kWarmupBudget;
+      if (!features_checked_) {
+        features_ = QueryHostFeatures(exe_);
+        features_checked_ = true;
+        trace_supported_.store(features_.ranking_trace && learning());
+      }
       Start();
       const Bytes ping{67, 83, 73, 77};
       Need(Ask(wire::kPing, wire::kPong, 0, 0, deadline, ping, stop) == ping);
@@ -240,6 +291,7 @@ class Transport {
       Stop();
     }
     std::lock_guard guard(lifecycle_);
+    if (started) pending_patch_.clear();  // Applied exactly once.
     if (started && !shutting_down_) {
       incarnation_.fetch_add(1);
       ready_since_ = Clock::now();
@@ -322,6 +374,22 @@ class Transport {
     std::wstring args = Quote(exe_.native()) + L" --stdio --dictionary " + Quote(sc_.native()) +
                          L" --dictionary-traditional " + Quote(tc_.native()) +
                          L" --user-dictionary " + Quote(user_.native());
+    if (learning()) {
+      std::error_code error;
+      if (features_.personal_ranker && personal_ranker_.is_absolute() &&
+          std::filesystem::is_regular_file(personal_ranker_, error)) {
+        args += L" --personal-ranker " + Quote(personal_ranker_.native());
+      }
+      std::filesystem::path patch;
+      {
+        std::lock_guard lock(lifecycle_);
+        patch = pending_patch_;
+      }
+      if (features_.user_patch && patch.is_absolute() &&
+          std::filesystem::is_regular_file(patch, error)) {
+        args += L" --user-patch " + Quote(patch.native());
+      }
+    }
     Need(CreateProcessW(exe_.c_str(), args.data(), nullptr, nullptr, TRUE,
          CREATE_NO_WINDOW | CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT, nullptr,
          exe_.parent_path().c_str(), &start.StartupInfo, &pi) != FALSE);
@@ -351,7 +419,13 @@ class Transport {
     }
   }
 
-  const std::filesystem::path exe_, sc_, tc_, user_;
+  const std::filesystem::path exe_, sc_, tc_, user_, personal_ranker_;
+  // Guarded by `operations` (set once by the warmup thread).
+  bool features_checked_ = false;
+  HostFeatures features_;
+  std::atomic<bool> trace_supported_{false};
+  // Guarded by `lifecycle_`.
+  std::filesystem::path pending_patch_;
   // Guarded by `operations`.
   Handle process_, write_, read_, job_;
   std::uint64_t next_request_ = 1, next_context_ = 1;
@@ -441,6 +515,19 @@ class CassotisEngine final : public core::Engine {
     SecureZeroMemory(left_context_.data(), left_context_.size() * sizeof(wchar_t));
     left_context_.assign(text);
     left_context_pending_ = true;
+  }
+  std::vector<core::RankingGroup> LastRankingGroups() override {
+    std::vector<core::RankingGroup> groups;
+    if (restricted_ || !peer_->ranking_trace()) return groups;
+    Run([&](auto deadline) {
+      const auto payload = peer_->Ask(wire::kZiliuTrace, wire::kZiliuTraceResult, context_,
+                                      generation_, deadline);
+      wire::Reader in{payload};
+      const auto text = in.String();
+      Need(in.offset == payload.size());
+      groups = ParseRankingTrace(text);
+    });
+    return groups;
   }
   core::SelectionResult Select(std::size_t index) override {
     core::SelectionResult commit;
@@ -590,22 +677,126 @@ class CassotisEngine final : public core::Engine {
   std::wstring left_context_;
   wire::Result result_;
 };
+
+HostFeatures QueryHostFeatures(const std::filesystem::path& exe) {
+  HostFeatures features;
+  try {
+    SECURITY_ATTRIBUTES inherit{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+    HANDLE out_read = nullptr, out_write = nullptr;
+    Need(CreatePipe(&out_read, &out_write, &inherit, 4096) != FALSE);
+    Handle parent_read(out_read), child_out(out_write);
+    Need(SetHandleInformation(parent_read.Get(), HANDLE_FLAG_INHERIT, 0) != FALSE);
+    Handle child_in(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                &inherit, OPEN_EXISTING, 0, nullptr));
+    Need(static_cast<bool>(child_in));
+    std::array<HANDLE, 2> inherited{child_in.Get(), child_out.Get()};
+    AttributeList attributes;
+    Need(UpdateProcThreadAttribute(attributes.Get(), 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+              inherited.data(), sizeof(inherited), nullptr, nullptr) != FALSE);
+    STARTUPINFOEXW start{};
+    start.StartupInfo.cb = sizeof(start);
+    start.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    start.StartupInfo.hStdInput = child_in.Get();
+    start.StartupInfo.hStdOutput = child_out.Get();
+    start.StartupInfo.hStdError = child_out.Get();
+    start.lpAttributeList = attributes.Get();
+    std::wstring args = Quote(exe.native()) + L" --ziliu-features";
+    PROCESS_INFORMATION pi{};
+    Need(CreateProcessW(exe.c_str(), args.data(), nullptr, nullptr, TRUE,
+                        CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr,
+                        exe.parent_path().c_str(), &start.StartupInfo, &pi) != FALSE);
+    Handle process(pi.hProcess), thread(pi.hThread);
+    child_out.Reset();
+    if (WaitForSingleObject(process.Get(), 5000) != WAIT_OBJECT_0) {
+      TerminateProcess(process.Get(), 1);  // Our own short-lived child.
+      return features;
+    }
+    DWORD code = 1;
+    std::string output(512, '\0');
+    DWORD n = 0;
+    if (!GetExitCodeProcess(process.Get(), &code) || code != 0 ||
+        !ReadFile(parent_read.Get(), output.data(), static_cast<DWORD>(output.size()), &n,
+                  nullptr)) {
+      return features;
+    }
+    output.resize(n);
+    if (!output.starts_with("ziliu-host-features 1")) return features;
+    features.personal_ranker = output.find(" personal-ranker") != output.npos;
+    features.user_patch = output.find(" user-patch") != output.npos;
+    features.ranking_trace = output.find(" ranking-trace") != output.npos;
+  } catch (...) {
+  }
+  return features;
+}
+
 }  // namespace
 
-core::SessionHost::EngineFactory CreateEngineFactory(
+bool HostSupportsExtensions(const std::filesystem::path& bundled_host_exe) {
+  const auto features = QueryHostFeatures(bundled_host_exe);
+  return features.personal_ranker && features.user_patch && features.ranking_trace;
+}
+
+std::vector<core::RankingGroup> ParseRankingTrace(std::wstring_view text) {
+  constexpr std::size_t kMaximumGroups = 32;
+  constexpr std::size_t kMaximumRows = 16;
+  std::vector<core::RankingGroup> groups;
+  for (std::size_t start = 0; start < text.size();) {
+    const auto newline = text.find(L'\n', start);
+    const auto line = text.substr(start, newline == text.npos ? text.npos : newline - start);
+    start = newline == text.npos ? text.size() : newline + 1;
+    std::vector<std::wstring_view> fields;
+    for (std::size_t at = 0;;) {
+      const auto tab = line.find(L'\t', at);
+      fields.push_back(line.substr(at, tab == line.npos ? line.npos : tab - at));
+      if (tab == line.npos) break;
+      at = tab + 1;
+    }
+    if (fields.size() == 2 && fields[0] == L"G" && (fields[1] == L"0" || fields[1] == L"1")) {
+      if (groups.size() >= kMaximumGroups) return {};
+      groups.push_back({fields[1] == L"1", {}});
+      continue;
+    }
+    if (fields.size() != core::kRankingFeatureCount + 3 || fields[0] != L"R" || groups.empty() ||
+        groups.back().rows.size() >= kMaximumRows || fields[1].empty()) {
+      return {};  // Malformed: log nothing rather than something wrong.
+    }
+    core::RankingRow row;
+    row.text = std::wstring(fields[1]);
+    for (std::size_t i = 0; i <= core::kRankingFeatureCount; ++i) {
+      const std::wstring number(fields[2 + i]);
+      wchar_t* end = nullptr;
+      const double value = std::wcstod(number.c_str(), &end);
+      if (number.empty() || end != number.c_str() + number.size() || !std::isfinite(value)) {
+        return {};
+      }
+      if (i < core::kRankingFeatureCount) {
+        row.features[i] = value;
+      } else {
+        row.base_score = value;
+      }
+    }
+    groups.back().rows.push_back(std::move(row));
+  }
+  return groups;
+}
+
+namespace {
+
+std::pair<std::shared_ptr<Transport>, core::SessionHost::EngineFactory> MakeFactory(
     const std::filesystem::path& bundled_host_exe,
     const std::filesystem::path& simplified_dictionary,
     const std::filesystem::path& traditional_dictionary,
-    const std::filesystem::path& user_dictionary) {
+    const std::filesystem::path& user_dictionary, HostOptions options) {
   auto ordinary = std::make_shared<Transport>(bundled_host_exe, simplified_dictionary,
-                                              traditional_dictionary, user_dictionary);
+                                              traditional_dictionary, user_dictionary,
+                                              std::move(options));
   // Restricted fields get the real engine in a separate child that has no
   // user dictionary: nothing typed there is learned or persisted, and nothing
   // from ordinary input is visible to it. Started on first use.
   auto restricted = std::make_shared<Transport>(bundled_host_exe, simplified_dictionary,
                                                 traditional_dictionary, std::filesystem::path{});
   ordinary->EnsureRunning();
-  return [ordinary, restricted](bool is_restricted) -> std::unique_ptr<core::Engine> {
+  auto factory = [ordinary, restricted](bool is_restricted) -> std::unique_ptr<core::Engine> {
     const auto& peer = is_restricted ? restricted : ordinary;
     if (is_restricted) peer->RecycleIfIdle(kRestrictedIdleRecycle);
     peer->EnsureRunning();
@@ -613,5 +804,34 @@ core::SessionHost::EngineFactory CreateEngineFactory(
     try { return std::make_unique<CassotisEngine>(peer, is_restricted); }
     catch (...) { return nullptr; }
   };
+  return {ordinary, std::move(factory)};
+}
+
+}  // namespace
+
+core::SessionHost::EngineFactory CreateEngineFactory(
+    const std::filesystem::path& bundled_host_exe,
+    const std::filesystem::path& simplified_dictionary,
+    const std::filesystem::path& traditional_dictionary,
+    const std::filesystem::path& user_dictionary, HostOptions options) {
+  return MakeFactory(bundled_host_exe, simplified_dictionary, traditional_dictionary,
+                     user_dictionary, std::move(options))
+      .second;
+}
+
+Backend CreateBackend(const std::filesystem::path& bundled_host_exe,
+                      const std::filesystem::path& simplified_dictionary,
+                      const std::filesystem::path& traditional_dictionary,
+                      const std::filesystem::path& user_dictionary, HostOptions options) {
+  auto [ordinary, factory] = MakeFactory(bundled_host_exe, simplified_dictionary,
+                                         traditional_dictionary, user_dictionary,
+                                         std::move(options));
+  Backend backend;
+  backend.factory = std::move(factory);
+  backend.restart_with = [ordinary](const std::function<std::filesystem::path()>& swap) {
+    return ordinary->RestartWith(swap);
+  };
+  backend.wait_ready = [ordinary](unsigned timeout_ms) { return ordinary->WaitReady(timeout_ms); };
+  return backend;
 }
 }  // namespace ziliu::cassotis

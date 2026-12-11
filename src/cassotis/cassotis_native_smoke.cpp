@@ -3,6 +3,7 @@
 #include <array>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <iostream>
 #include <memory>
@@ -79,6 +80,116 @@ std::wstring TopCandidates(Engine& engine, std::wstring_view left, std::wstring_
   }
   engine.Reset();
   return out;
+}
+
+std::wstring FirstCandidate(Engine& engine, std::wstring_view input) {
+  engine.Reset();
+  engine.SetLeftContext(L"");
+  if (!Type(engine, input)) return L"<declined>";
+  const auto candidates = engine.Snapshot().candidates;
+  const std::wstring first = candidates.empty() ? L"" : candidates.front().text;
+  engine.Reset();
+  return first;
+}
+
+// Ziliu host extensions: ranking trace, personal ranker, user patch. Each
+// step uses its own disposable user dictionary.
+int CheckExtensions(const std::filesystem::path& runtime, const std::filesystem::path& folder) {
+  const auto exe = runtime / L"ZiliuCassotisHost.exe";
+  if (!ziliu::cassotis::HostSupportsExtensions(exe)) {
+    std::cout << "host extensions: not present in this runtime, skipped\n";
+    return 0;
+  }
+  const auto make = [&](const wchar_t* name, ziliu::cassotis::HostOptions options) {
+    return ziliu::cassotis::CreateEngineFactory(exe, runtime / L"dict_sc.db",
+                                               runtime / L"dict_tc.db",
+                                               folder / name / L"user.db", std::move(options));
+  };
+  std::wstring stock_first;
+  {
+    const auto create = make(L"trace", {});
+    auto engine = WaitForEngine(create, false);
+    if (!engine) return Error("extension host did not start");
+    stock_first = FirstCandidate(*engine, L"shiyan");
+    engine->Reset();
+    if (!Type(*engine, L"shiyan")) return Error("trace fixture declined");
+    const auto groups = engine->LastRankingGroups();
+    engine->Reset();
+    if (groups.empty() || groups.back().rows.size() < 2) return Error("no ranking trace captured");
+    bool found = false;
+    for (const auto& row : groups.back().rows) found |= row.text == stock_first;
+    if (!found) return Error("ranking trace does not contain the first candidate");
+    std::cout << "ranking trace: " << groups.size() << " group(s), "
+              << groups.back().rows.size() << " rows\n";
+    auto restricted = WaitForEngine(create, true);
+    if (!restricted || !Type(*restricted, L"shiyan") || !restricted->LastRankingGroups().empty())
+      return Error("restricted host must not return ranking traces");
+  }
+  {
+    // One tree: every group's index-0 candidate (detail feature 6) gets -3.
+    const auto model = folder / L"penalize-first.zpr";
+    std::ofstream(model, std::ios::binary)
+        << "ziliu-personal-ranker v1\nfeatures 37\ntrees 1\ntree 3\ns 6 0.5 1 2\n"
+           "l -3\nl 0\nend\n";
+    ziliu::cassotis::HostOptions options;
+    options.personal_ranker = model;
+    auto engine = WaitForEngine(make(L"ranker", options), false);
+    if (!engine) return Error("host with a personal ranker did not start");
+    const auto adjusted = FirstCandidate(*engine, L"shiyan");
+    std::cout << "shiyan first: stock " << Utf8(stock_first) << ", personal "
+              << Utf8(adjusted) << "\n";
+    if (adjusted.empty() || adjusted == stock_first)
+      return Error("personal ranker did not change the short-word choice");
+  }
+  {
+    // Planned restart (what the Broker does when idle): swap in a ranker file
+    // while the host is stopped; old sessions end, new ones use the new file.
+    const auto active = folder / L"swap" / L"active.zpr";
+    ziliu::cassotis::HostOptions options;
+    options.personal_ranker = active;
+    auto backend = ziliu::cassotis::CreateBackend(exe, runtime / L"dict_sc.db",
+                                                  runtime / L"dict_tc.db",
+                                                  folder / L"swap" / L"user.db", options);
+    auto before = WaitForEngine(backend.factory, false);
+    if (!before) return Error("swap backend did not start");
+    if (FirstCandidate(*before, L"shiyan") != stock_first)
+      return Error("backend without a ranker file is not stock");
+    const bool restarted = backend.restart_with([&] {
+      std::ofstream(active, std::ios::binary)
+          << "ziliu-personal-ranker v1\nfeatures 37\ntrees 1\ntree 3\ns 6 0.5 1 2\n"
+             "l -3\nl 0\nend\n";
+      return std::filesystem::path{};
+    });
+    if (!restarted || !backend.wait_ready(60'000)) return Error("planned restart failed");
+    if (before->Healthy()) return Error("session survived a planned restart");
+    auto after = WaitForEngine(backend.factory, false);
+    if (!after || FirstCandidate(*after, L"shiyan") == stock_first)
+      return Error("restarted host did not load the swapped ranker");
+    std::cout << "planned restart: ranker swapped in\n";
+  }
+  {
+    const auto patch = folder / L"add.ops";
+    std::ofstream(patch, std::ios::binary) << "A\tziliu\t\xE5\xAD\x97\xE6\xB5\x81\t20\n";
+    ziliu::cassotis::HostOptions options;
+    options.user_patch = patch;
+    auto engine = WaitForEngine(make(L"patch", options), false);
+    if (!engine) return Error("host with a user patch did not start");
+    const auto added = FirstCandidate(*engine, L"ziliu");
+    std::cout << "ziliu first after adding: " << Utf8(added) << "\n";
+    if (added != L"字流") return Error("user patch did not add the word");
+  }
+  {
+    const auto patch = folder / L"remove.ops";
+    std::ofstream(patch, std::ios::binary) << "R\tziliu\t\xE5\xAD\x97\xE6\xB5\x81\n";
+    ziliu::cassotis::HostOptions options;
+    options.user_patch = patch;
+    auto engine = WaitForEngine(make(L"patch", options), false);
+    if (!engine) return Error("host with a removal patch did not start");
+    const auto removed = FirstCandidate(*engine, L"ziliu");
+    std::cout << "ziliu first after removing: " << Utf8(removed) << "\n";
+    if (removed == L"字流") return Error("user patch did not remove the word");
+  }
+  return 0;
 }
 
 int KillOwnHostChildren() {
@@ -179,7 +290,10 @@ int wmain(int argc, wchar_t** argv) {
     return Error("dictionary epoch was reused after restart");
   engine.reset();
 
+  revived.reset();
+  if (const int failed = CheckExtensions(runtime, folder)) return failed;
+
   std::cout << "Native Windows Broker adapter passed ordinary, restricted, epoch, "
-               "left-context and restart checks.\n";
+               "left-context, restart and extension checks.\n";
   return 0;
 }
