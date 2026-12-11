@@ -14,9 +14,11 @@
 namespace ziliu::tsf::detail {
 
 // InputScope is advisory, not a security boundary. Password/PIN scopes and TSF's
-// disabled contexts bypass the IME. Optional or private scope metadata remains
-// usable, but is marked restricted so callers can isolate state and suppress all
-// learning/persistence. Unknown never means ordinary.
+// disabled contexts bypass the IME. A field that explicitly declares IS_PRIVATE
+// is restricted: callers isolate its state and suppress learning, persistence
+// and left context. A field that declares no scope (or whose scope cannot be
+// read) is ordinary, like any other non-secret scope: most applications never
+// set one. Users can still mark whole programs private (Settings::private_processes).
 enum class InputPrivacy {
   kBlocked,
   kRestricted,
@@ -43,13 +45,6 @@ inline bool IsSecretScope(InputScope scope) {
 }
 
 inline bool IsPrivateScope(InputScope scope) { return scope == IS_PRIVATE; }
-
-inline bool IsKnownOrdinaryScope(InputScope scope) {
-  const int value = static_cast<int>(scope);
-  return value >= static_cast<int>(IS_DEFAULT) &&
-         value <= static_cast<int>(IS_CHAT_WITHOUT_EMOJI) &&
-         !IsSecretScope(scope) && !IsPrivateScope(scope);
-}
 
 inline bool CompartmentBlocksInput(ITfCompartmentMgr* manager, REFGUID id) {
   Microsoft::WRL::ComPtr<ITfCompartment> compartment;
@@ -79,22 +74,20 @@ inline bool ContextBlocksInput(ITfContext* context, DWORD activation_flags) {
 }
 
 inline InputPrivacy ClassifyScopeValue(const VARIANT& value) {
-  if (value.vt == VT_EMPTY) {
-    return InputPrivacy::kRestricted;
-  }
+  // No declared scope, or metadata we cannot interpret, is not a privacy claim.
   if (value.vt != VT_UNKNOWN || value.punkVal == nullptr) {
-    return InputPrivacy::kRestricted;
+    return InputPrivacy::kOrdinary;
   }
   Microsoft::WRL::ComPtr<ITfInputScope> input_scope;
   if (FAILED(value.punkVal->QueryInterface(IID_PPV_ARGS(&input_scope)))) {
-    return InputPrivacy::kRestricted;
+    return InputPrivacy::kOrdinary;
   }
   InputScope* scopes = nullptr;
   UINT count = 0;
   const HRESULT result = input_scope->GetInputScopes(&scopes, &count);
   if (FAILED(result) || count == 0 || scopes == nullptr) {
     CoTaskMemFree(scopes);
-    return InputPrivacy::kRestricted;
+    return InputPrivacy::kOrdinary;
   }
   InputPrivacy privacy = InputPrivacy::kOrdinary;
   for (UINT index = 0; index < count; ++index) {
@@ -103,10 +96,6 @@ inline InputPrivacy ClassifyScopeValue(const VARIANT& value) {
       break;
     }
     if (IsPrivateScope(scopes[index])) {
-      privacy = InputPrivacy::kRestricted;
-      continue;
-    }
-    if (!IsKnownOrdinaryScope(scopes[index])) {
       privacy = InputPrivacy::kRestricted;
     }
   }
@@ -148,13 +137,13 @@ inline InputPrivacy ClassifyScope(ITfContext* context, TfEditCookie cookie) {
   Microsoft::WRL::ComPtr<ITfReadOnlyProperty> property;
   const HRESULT result = context->GetAppProperty(GUID_PROP_INPUTSCOPE, property.GetAddressOf());
   if (FAILED(result) || !property) {
-    return InputPrivacy::kRestricted;
+    return InputPrivacy::kOrdinary;  // The host exposes no input-scope property.
   }
   VARIANT value;
   VariantInit(&value);
   const HRESULT read = property->GetValue(cookie, range.Get(), &value);
   const InputPrivacy privacy = SUCCEEDED(read) ? ClassifyScopeValue(value)
-                                               : InputPrivacy::kRestricted;
+                                               : InputPrivacy::kOrdinary;
   VariantClear(&value);
   return privacy;
 }

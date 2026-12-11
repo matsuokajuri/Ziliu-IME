@@ -197,6 +197,46 @@ std::optional<std::string> ReadSettingsFile(const std::filesystem::path& path) {
 
 bool IsLetterKey(WPARAM key) { return key >= L'A' && key <= L'Z'; }
 
+const std::wstring& CurrentProcessFileName() {
+  static const std::wstring name = [] {
+    std::wstring path(32768, L'\0');
+    const DWORD length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+    if (length == 0 || length >= path.size()) {
+      return std::wstring();
+    }
+    path.resize(length);
+    const auto slash = path.find_last_of(L"\\/");
+    return slash == std::wstring::npos ? path : path.substr(slash + 1);
+  }();
+  return name;
+}
+
+// User-listed programs (Settings::private_processes) never get left context or
+// learning: their otherwise ordinary fields are handled as restricted.
+bool IsPrivateProcess(const core::Settings& settings) {
+  const std::wstring& current = CurrentProcessFileName();
+  if (current.empty()) {
+    return false;
+  }
+  for (const auto& entry : settings.private_processes) {
+    const int size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, entry.data(),
+                                         static_cast<int>(entry.size()), nullptr, 0);
+    if (size <= 0) {
+      continue;
+    }
+    std::wstring wide(static_cast<std::size_t>(size), L'\0');
+    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, entry.data(),
+                            static_cast<int>(entry.size()), wide.data(), size) != size) {
+      continue;
+    }
+    if (CompareStringOrdinal(current.c_str(), static_cast<int>(current.size()), wide.c_str(),
+                             size, TRUE) == CSTR_EQUAL) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool IsPageKey(WPARAM key, core::PageKeySet key_set, bool next) {
   if (key_set == core::PageKeySet::kSemicolonApostrophe) {
     return key == (next ? VK_OEM_7 : VK_OEM_1);
@@ -1232,11 +1272,14 @@ bool TextService::IsInputModeSwitchKey(WPARAM wparam) const {
 }
 
 bool TextService::AllowKeyInContext(ITfContext* context, const TfEditCookie* cookie) {
-  const detail::InputPrivacy privacy = cookie == nullptr
+  detail::InputPrivacy privacy = cookie == nullptr
       ? detail::ClassifyInputContext(context, client_id_, activation_flags_)
       : detail::ContextBlocksInput(context, activation_flags_)
             ? detail::InputPrivacy::kBlocked
             : detail::ClassifyScope(context, *cookie);
+  if (privacy == detail::InputPrivacy::kOrdinary && IsPrivateProcess(state_->settings)) {
+    privacy = detail::InputPrivacy::kRestricted;
+  }
   if (privacy != detail::InputPrivacy::kBlocked) {
     if (detail::ShouldResetInputSession(
             state_->key_privacy, privacy,

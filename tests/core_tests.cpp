@@ -171,6 +171,28 @@ void TestUnhealthyEngineDropsSession() {
          "the dropped session stays gone");
 }
 
+void TestPrivateProcesses() {
+  using ziliu::core::IsValidPrivateProcessName;
+  using ziliu::core::ParsePrivateProcessList;
+  Expect(IsValidPrivateProcessName("KeePassXC.exe") && IsValidPrivateProcessName("网银助手.EXE"),
+         "plain program file names are accepted");
+  Expect(!IsValidPrivateProcessName("C:\\Tools\\app.exe") && !IsValidPrivateProcessName("*.exe") &&
+             !IsValidPrivateProcessName("app") && !IsValidPrivateProcessName(".exe") &&
+             !IsValidPrivateProcessName("a|b.exe"),
+         "paths, wildcards and non-executables are rejected");
+  const auto parsed = ParsePrivateProcessList(" KeePassXC.exe \r\nbitwarden.exe;keepassxc.EXE|bad/x.exe\n");
+  Expect(parsed.size() == 2 && parsed[0] == "KeePassXC.exe" && parsed[1] == "bitwarden.exe",
+         "list parsing trims, validates and removes case-insensitive duplicates");
+
+  ziliu::core::Settings settings;
+  settings.private_processes = {"KeePassXC.exe", "银行.exe"};
+  const auto round_trip = ziliu::core::ParseSettings(ziliu::core::SerializeSettings(settings));
+  Expect(round_trip.private_processes == settings.private_processes,
+         "private program list survives the settings file round trip");
+  Expect(ziliu::core::ParseSettings("version=7\n").private_processes.empty(),
+         "no program is private by default");
+}
+
 void TestDictionaryAvailability() {
   using namespace ziliu::core;
   using ipc::Command;
@@ -251,6 +273,7 @@ int main() {
   TestDictionaryAvailability();
   TestLeftContext();
   TestUnhealthyEngineDropsSession();
+  TestPrivateProcesses();
   auto engine = ziliu::core::CreateStubEngine();
   Expect(engine->DictionaryEpoch() == 1, "immutable Stub dictionary has a stable generation");
 

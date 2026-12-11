@@ -232,8 +232,8 @@ int main() {
          "secure activation bypasses engine");
   Expect(context.nested_edit_requests == 0,
           "blocked contexts never request a scope read session");
-  Expect(privacy() == InputPrivacy::kRestricted,
-         "absent optional scope permits restricted local composition");
+  Expect(privacy() == InputPrivacy::kOrdinary,
+         "a field that declares no input scope is ordinary");
   context.disabled.type = VT_I4;
   context.disabled.value = 1;
   Expect(privacy() == InputPrivacy::kBlocked, "disabled context blocks test routing");
@@ -244,8 +244,8 @@ int main() {
   context.empty.value = 1;
   Expect(privacy() == InputPrivacy::kBlocked, "empty context blocks test routing");
   context.empty.value = 0;
-  Expect(privacy() == InputPrivacy::kRestricted,
-         "return to an unknown-scope context re-enables restricted routing");
+  Expect(privacy() == InputPrivacy::kOrdinary,
+         "return to an undeclared-scope context re-enables ordinary routing");
   context.disabled.result = E_FAIL;
   Expect(privacy() == InputPrivacy::kBlocked, "failed compartment read is not permission");
   context.disabled.result = S_OK;
@@ -256,25 +256,25 @@ int main() {
   Expect(privacy() == InputPrivacy::kBlocked, "missing compartment interface fails closed");
   context.compartment_failure = false;
   context.property_result = E_NOTIMPL;
-  Expect(privacy() == InputPrivacy::kRestricted,
-         "legacy host without input scope composes without learning");
+  Expect(privacy() == InputPrivacy::kOrdinary,
+         "legacy host without input scope composes and learns normally");
   for (HRESULT failure : {E_FAIL, TF_E_DISCONNECTED, E_OUTOFMEMORY, S_OK}) {
     context.property_result = failure;
-    Expect(privacy() == InputPrivacy::kRestricted,
-           "failed or absent optional scope remains restricted rather than blocked");
+    Expect(privacy() == InputPrivacy::kOrdinary,
+           "failed or absent optional scope is not a privacy claim");
   }
 
   VARIANT value;
   VariantInit(&value);
-  Expect(ClassifyScopeValue(value) == InputPrivacy::kRestricted,
-         "unset input scope is restricted rather than assumed safe");
+  Expect(ClassifyScopeValue(value) == InputPrivacy::kOrdinary,
+         "unset input scope is ordinary");
   value.vt = VT_I4;
-  Expect(ClassifyScopeValue(value) == InputPrivacy::kRestricted,
-         "invalid scope property type is restricted");
+  Expect(ClassifyScopeValue(value) == InputPrivacy::kOrdinary,
+         "uninterpretable scope property type is ordinary");
   value.vt = VT_UNKNOWN;
   value.punkVal = nullptr;
-  Expect(ClassifyScopeValue(value) == InputPrivacy::kRestricted,
-         "null scope object is restricted");
+  Expect(ClassifyScopeValue(value) == InputPrivacy::kOrdinary,
+         "null scope object is ordinary");
   Scope scope;
   value.punkVal = &scope;
   for (InputScope ordinary : {IS_DEFAULT, IS_TEXT, IS_SEARCH, IS_CHAT, IS_NUMBER}) {
@@ -283,8 +283,8 @@ int main() {
            "ordinary scopes retain learning-capable input-method support");
   }
   scope.values = {static_cast<InputScope>(9999)};
-  Expect(ClassifyScopeValue(value) == InputPrivacy::kRestricted,
-         "unknown numeric scope is not assumed ordinary");
+  Expect(ClassifyScopeValue(value) == InputPrivacy::kOrdinary,
+         "an unrecognized non-secret scope is ordinary");
   scope.values = {IS_DEFAULT, IS_PRIVATE, IS_TEXT};
   Expect(ClassifyScopeValue(value) == InputPrivacy::kRestricted,
          "private scope permits only restricted local composition");
@@ -296,12 +296,12 @@ int main() {
   }
   scope.values = {IS_TEXT};
   scope.result = E_FAIL;
-  Expect(ClassifyScopeValue(value) == InputPrivacy::kRestricted,
-         "scope enumeration failure stays restricted");
+  Expect(ClassifyScopeValue(value) == InputPrivacy::kOrdinary,
+         "scope enumeration failure is not a privacy claim");
   scope.result = S_OK;
   scope.malformed = true;
-  Expect(ClassifyScopeValue(value) == InputPrivacy::kRestricted,
-         "null array with nonzero count stays restricted");
+  Expect(ClassifyScopeValue(value) == InputPrivacy::kOrdinary,
+         "null array with nonzero count is not a privacy claim");
 
   scope.malformed = false;
   context.property_result = S_OK;
@@ -355,8 +355,8 @@ int main() {
   Expect(privacy() == InputPrivacy::kBlocked, "unavailable selection rejects key");
   context.selection_failure = false;
   context.property.result = E_FAIL;
-  Expect(privacy() == InputPrivacy::kRestricted,
-         "GetValue failure permits only restricted composition and releases its variant");
+  Expect(privacy() == InputPrivacy::kOrdinary,
+         "GetValue failure is not a privacy claim and releases its variant");
   Expect(ShouldResetInputSession(InputPrivacy::kRestricted, InputPrivacy::kOrdinary, false),
          "private-to-normal transition resets the prior composition");
   Expect(ShouldResetInputSession(InputPrivacy::kOrdinary, InputPrivacy::kRestricted, false),

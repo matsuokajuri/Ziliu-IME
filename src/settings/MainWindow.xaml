@@ -346,7 +346,20 @@
                     </ScrollViewer>
 
                     <Grid x:Name="DictionaryPage" Visibility="Collapsed" />
-                    <Grid x:Name="AdvancedPage" Visibility="Collapsed" />
+                    <ScrollViewer x:Name="AdvancedPage" Visibility="Collapsed" HorizontalContentAlignment="Stretch" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Style="{StaticResource PageStackStyle}">
+                            <TextBlock Text="高级" Style="{StaticResource ZiliuTitleStyle}" />
+
+                            <TextBlock Text="隐私" Style="{StaticResource SectionLabelStyle}" />
+                            <Border Style="{StaticResource SettingsCardStyle}">
+                                <StackPanel Padding="20,13" Spacing="8">
+                                    <TextBlock Text="隐私程序" Style="{StaticResource ZiliuBodyStyle}"/>
+                                    <TextBlock Text="在这些程序里照常输入，但不读取输入框里已有的文字，也不学习词频。每行填一个程序文件名，例如 KeePassXC.exe；密码框始终不经过输入法。" Style="{StaticResource RowHintStyle}" TextWrapping="Wrap"/>
+                                    <TextBox x:Name="PrivateProcessesBox" AcceptsReturn="True" TextWrapping="NoWrap" MinHeight="96" PlaceholderText="KeePassXC.exe" IsSpellCheckEnabled="False" AutomationProperties.Name="隐私程序"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
                 </Grid>
             </NavigationView>
         </Grid>

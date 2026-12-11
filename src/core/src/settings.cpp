@@ -20,6 +20,14 @@ std::string_view Trim(std::string_view value) {
   return value;
 }
 
+char AsciiLower(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; }
+
+bool AsciiEqualIgnoreCase(std::string_view left, std::string_view right) {
+  return left.size() == right.size() &&
+         std::equal(left.begin(), left.end(), right.begin(),
+                    [](char a, char b) { return AsciiLower(a) == AsciiLower(b); });
+}
+
 void ParseBoolean(std::string_view value, bool* destination) {
   if (value == "true") {
     *destination = true;
@@ -148,6 +156,41 @@ CandidatePalette ResolveCandidatePalette(const Settings& settings, bool dark_the
   palette.highlight_background_color =
       BlendColor(palette.candidate_background_color, palette.highlighted_candidate_color, 0.14F);
   return palette;
+}
+
+bool IsValidPrivateProcessName(std::string_view name) {
+  if (name.size() < 5 || name.size() > kMaximumPrivateProcessNameBytes ||
+      !AsciiEqualIgnoreCase(name.substr(name.size() - 4), ".exe") ||
+      name.front() == ' ' || name.back() == ' ' || name.front() == '.') {
+    return false;
+  }
+  for (const char c : name) {
+    const auto byte = static_cast<unsigned char>(c);
+    if (byte < 0x20 || byte == 0x7F || c == '\\' || c == '/' || c == ':' || c == '*' ||
+        c == '?' || c == '"' || c == '<' || c == '>' || c == '|' || c == ';') {
+      return false;
+    }
+  }
+  return true;
+}
+
+std::vector<std::string> ParsePrivateProcessList(std::string_view text) {
+  std::vector<std::string> result;
+  while (!text.empty() && result.size() < kMaximumPrivateProcesses) {
+    const auto end = text.find_first_of("\r\n|;");
+    const auto item = Trim(text.substr(0, end));
+    text.remove_prefix(end == std::string_view::npos ? text.size() : end + 1);
+    if (!IsValidPrivateProcessName(item)) {
+      continue;
+    }
+    const bool duplicate = std::any_of(result.begin(), result.end(), [item](const auto& known) {
+      return AsciiEqualIgnoreCase(known, item);
+    });
+    if (!duplicate) {
+      result.emplace_back(item);
+    }
+  }
+  return result;
 }
 
 Settings ParseSettings(std::string_view text) {
@@ -318,6 +361,8 @@ Settings ParseSettings(std::string_view text) {
       ParseBoolean(value, &settings.candidate_scale_with_text);
     } else if (key == "custom_theme_scale_with_windows") {
       ParseBoolean(value, &settings.custom_theme_scale_with_windows);
+    } else if (key == "private_processes") {
+      settings.private_processes = ParsePrivateProcessList(value);
     }
   }
   return settings;
@@ -357,6 +402,12 @@ std::string SerializeSettings(const Settings& settings) {
 
   const std::string active_theme_id =
       IsValidThemeId(settings.active_theme_id) ? settings.active_theme_id : "org.ziliu.default";
+  std::string private_processes;
+  for (const auto& name : settings.private_processes) {
+    if (!IsValidPrivateProcessName(name)) continue;
+    if (!private_processes.empty()) private_processes += '|';
+    private_processes += name;
+  }
 
   return std::string("version=7\n") + "candidate_layout=" + layout + "\n" +
          "candidate_count=" + std::to_string(candidate_count) + "\n" +
@@ -408,7 +459,8 @@ std::string SerializeSettings(const Settings& settings) {
          "\n" + "candidate_scale_with_text=" +
          (settings.candidate_scale_with_text ? "true" : "false") + "\n" +
          "custom_theme_scale_with_windows=" +
-         (settings.custom_theme_scale_with_windows ? "true" : "false") + "\n";
+         (settings.custom_theme_scale_with_windows ? "true" : "false") + "\n" +
+         "private_processes=" + private_processes + "\n";
 }
 
 CandidatePageSlice MakeCandidatePageSlice(std::size_t candidate_total, std::size_t page_size,

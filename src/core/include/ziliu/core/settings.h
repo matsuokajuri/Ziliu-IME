@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace ziliu::core {
 
@@ -93,6 +94,9 @@ struct Settings {
   std::size_t candidate_font_size = 17;
   bool candidate_scale_with_text = true;
   bool custom_theme_scale_with_windows = true;
+  // Program file names (e.g. "KeePassXC.exe") whose fields are always treated
+  // as restricted: no left context, no learning. Matched case-insensitively.
+  std::vector<std::string> private_processes;
 
   bool operator==(const Settings&) const = default;
 };
@@ -128,6 +132,16 @@ inline constexpr std::size_t kMaximumCandidateCount = 9;
 inline constexpr std::size_t kCandidateWindowPageCount = 5;
 inline constexpr std::size_t kMinimumCandidateFontSize = 14;
 inline constexpr std::size_t kMaximumCandidateFontSize = 24;
+
+inline constexpr std::size_t kMaximumPrivateProcesses = 64;
+inline constexpr std::size_t kMaximumPrivateProcessNameBytes = 128;
+
+// A bare program file name ending in .exe: no path, no wildcard, no control
+// characters, at most kMaximumPrivateProcessNameBytes UTF-8 bytes.
+[[nodiscard]] bool IsValidPrivateProcessName(std::string_view name);
+// Splits on CR, LF, '|' and ';', trims, drops invalid entries and
+// case-insensitive (ASCII) duplicates, and keeps at most kMaximumPrivateProcesses.
+[[nodiscard]] std::vector<std::string> ParsePrivateProcessList(std::string_view text);
 
 [[nodiscard]] Settings ParseSettings(std::string_view text);
 [[nodiscard]] std::string SerializeSettings(const Settings& settings);
