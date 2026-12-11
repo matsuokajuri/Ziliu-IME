@@ -16,12 +16,25 @@ $fpcRoot = Join-Path $toolchain 'fpc-3.2.2-win64-portable'
 $fpcBin = Join-Path $fpcRoot 'bin\x86_64-win64'
 $compiler = Join-Path $fpcBin 'ppcx64.exe'
 
-function Assert-Admission {
-    $availableKiB = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory
-    if ($availableKiB -lt 8388608) {
-        throw "Host admission failed: $availableKiB KiB available, need at least 8 GiB."
+# Do not disturb the person using this computer, without idling on a memory
+# threshold: run this script and everything it starts (tar, the single FPC
+# compiler process; FPC compiles one unit at a time, so parallelism is 1) at
+# below-normal CPU priority. Child processes inherit the priority class.
+function Set-BackgroundPriority {
+    $self = [Diagnostics.Process]::GetCurrentProcess()
+    if ($self.PriorityClass -ne [Diagnostics.ProcessPriorityClass]::Idle) {
+        $self.PriorityClass = [Diagnostics.ProcessPriorityClass]::BelowNormal
     }
 }
+function Assert-Admission {
+    # Informational only: available memory includes reclaimable standby pages.
+    $availableMiB = (Get-Counter '\Memory\Available MBytes' -ErrorAction SilentlyContinue).
+        CounterSamples.CookedValue
+    if ($availableMiB -and $availableMiB -lt 4096) {
+        Write-Warning "Only $([int]$availableMiB) MiB available; compiling at below-normal priority."
+    }
+}
+Set-BackgroundPriority
 function Assert-PinnedHash([string]$Path, [string]$Sha) {
     if ((Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash -ine $Sha) {
         throw "SHA-256 mismatch: $Path"
