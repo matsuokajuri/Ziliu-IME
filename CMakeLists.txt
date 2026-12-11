@@ -53,6 +53,7 @@ if(ZILIU_ENABLE_CASSOTIS)
 endif()
 add_subdirectory(src/settings)
 add_subdirectory(tools/register)
+add_subdirectory(tools/usage-stats)
 
 if(ZILIU_BUILD_TESTS)
   include(CTest)
