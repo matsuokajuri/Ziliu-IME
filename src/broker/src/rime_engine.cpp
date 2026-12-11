@@ -8,6 +8,9 @@
 #include <rime_api.h>
 
 #include <algorithm>
+#include <span>
+#include <optional>
+#include <charconv>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
@@ -27,38 +30,113 @@ namespace {
 
 constexpr int kRimeBackspace = 0xFF08;
 
-bool FilesHaveSameContents(const std::filesystem::path& source,
-                           const std::filesystem::path& destination) {
-  std::error_code file_error;
-  const auto source_size = std::filesystem::file_size(source, file_error);
-  if (file_error) {
-    return false;
-  }
-  const auto destination_size = std::filesystem::file_size(destination, file_error);
-  if (file_error || source_size != destination_size) {
-    return false;
-  }
+// Overlays are copied from the install directory into the Rime user folder.
+// A bundled update replaces the user's copy only while the user has not edited
+// it: the hash of the copy Ziliu last wrote is kept next to it in
+// "<name>.ziliu-bundled". Copies made by older builds (which overwrote on every
+// start and kept no record) are recognised by the hashes of every released
+// bundled version, in LF and CRLF form, with and without a UTF-8 BOM.
+// FNV-1a detects edits; it is not a security boundary.
+constexpr std::uint64_t kReleasedDefaultOverlayHashes[] = {
+    0x0fe3486777c22972ULL, 0x2763921bad5f4e53ULL, 0x2b0bbd796e088c65ULL, 0x6cc8079954f6d1f3ULL,
+    0x760fc9c0eba3f85bULL, 0xa99e30392cd95b42ULL, 0xb76008ac9bafe6d0ULL, 0xb7e087032f05a458ULL,
+    0xd456406ce4b7da6eULL, 0xf285d72ca008e821ULL, 0xf29cb424a404636cULL, 0xfd3f403a9928125dULL};
+constexpr std::uint64_t kReleasedRimeIceOverlayHashes[] = {
+    0x0076cb6085c9c269ULL, 0x0c2057b6bb11754eULL, 0x0c537ad7ace267b8ULL, 0x1d1e0ed34738445fULL,
+    0x4625bfd63f368000ULL, 0x4f0faf3d9d04a9c8ULL, 0x58687d72f240e9b8ULL, 0x58f4922307403065ULL,
+    0x86094e58c7d81b32ULL, 0x88f5f7e5aeac056dULL, 0x8cbae96d8997ceecULL, 0x9788467c90cd70ecULL,
+    0x9b900111bf8803d8ULL, 0xaf8c520361977791ULL, 0xbb81c03a65df2115ULL, 0xd15f7bdc150dbb0bULL,
+    0xe3a3dbfae4a3aca3ULL, 0xee0bb12ebfa3d205ULL, 0xee46f27ad6bb9489ULL, 0xee81ae8d9da5cfcaULL};
 
-  std::ifstream source_stream(source, std::ios::binary);
-  std::ifstream destination_stream(destination, std::ios::binary);
-  if (!source_stream || !destination_stream) {
-    return false;
+std::optional<std::uint64_t> HashFile(const std::filesystem::path& path) {
+  std::ifstream stream(path, std::ios::binary);
+  if (!stream) {
+    return std::nullopt;
   }
-  return std::equal(std::istreambuf_iterator<char>(source_stream),
-                    std::istreambuf_iterator<char>(),
-                    std::istreambuf_iterator<char>(destination_stream));
+  std::uint64_t hash = 0xcbf29ce484222325ULL;
+  char buffer[4096];
+  while (stream.read(buffer, sizeof(buffer)) || stream.gcount() > 0) {
+    for (std::streamsize index = 0; index < stream.gcount(); ++index) {
+      hash ^= static_cast<unsigned char>(buffer[index]);
+      hash *= 0x100000001b3ULL;
+    }
+  }
+  if (stream.bad()) {
+    return std::nullopt;
+  }
+  return hash;
 }
 
-bool CopyFileIfDifferent(const std::filesystem::path& source,
-                         const std::filesystem::path& destination) {
-  if (FilesHaveSameContents(source, destination)) {
+std::optional<std::uint64_t> ReadOverlayRecord(const std::filesystem::path& record) {
+  std::ifstream stream(record, std::ios::binary);
+  std::string text;
+  if (!stream || !std::getline(stream, text) || text.size() != 16) {
+    return std::nullopt;
+  }
+  std::uint64_t value = 0;
+  const auto parsed = std::from_chars(text.data(), text.data() + text.size(), value, 16);
+  if (parsed.ec != std::errc{} || parsed.ptr != text.data() + text.size()) {
+    return std::nullopt;
+  }
+  return value;
+}
+
+void WriteOverlayRecord(const std::filesystem::path& record, std::uint64_t hash) {
+  char text[17]{};
+  const auto written = std::to_chars(text, text + 16, hash, 16);
+  std::string value(text, written.ptr);
+  value.insert(0, 16 - value.size(), '0');
+  std::ofstream stream(record, std::ios::binary | std::ios::trunc);
+  stream << value << '\n';
+}
+
+// Returns false only when a required first-time copy cannot be made.
+bool UpdateBundledOverlay(const std::filesystem::path& source,
+                          const std::filesystem::path& destination,
+                          std::span<const std::uint64_t> released_hashes) {
+  auto record = destination;
+  record += L".ziliu-bundled";
+  const auto source_hash = HashFile(source);
+  if (!source_hash) {
+    return false;
+  }
+  std::error_code status_error;
+  const auto status = std::filesystem::symlink_status(destination, status_error);
+  if (status.type() == std::filesystem::file_type::not_found) {
+    std::error_code copy_error;
+    if (!std::filesystem::copy_file(source, destination, std::filesystem::copy_options::none,
+                                    copy_error) || copy_error) {
+      return false;
+    }
+    WriteOverlayRecord(record, *source_hash);
     return true;
   }
+  if (status_error || !std::filesystem::is_regular_file(status)) {
+    return true;  // Something the user put there on purpose; leave it alone.
+  }
+  const auto current_hash = HashFile(destination);
+  if (!current_hash) {
+    return true;
+  }
+  if (*current_hash == *source_hash) {
+    if (ReadOverlayRecord(record) != source_hash) WriteOverlayRecord(record, *source_hash);
+    return true;
+  }
+  const auto last_bundled = ReadOverlayRecord(record);
+  const bool unmodified =
+      last_bundled ? *current_hash == *last_bundled
+                   : std::find(released_hashes.begin(), released_hashes.end(), *current_hash) !=
+                         released_hashes.end();
+  if (!unmodified) {
+    return true;  // The user edited this overlay: never overwrite it.
+  }
   std::error_code copy_error;
-  return std::filesystem::copy_file(source, destination,
-                                    std::filesystem::copy_options::overwrite_existing,
-                                    copy_error) &&
-         !copy_error;
+  if (std::filesystem::copy_file(source, destination,
+                                 std::filesystem::copy_options::overwrite_existing, copy_error) &&
+      !copy_error) {
+    WriteOverlayRecord(record, *source_hash);
+  }
+  return true;
 }
 
 std::string ToUtf8(std::wstring_view value) {
@@ -194,10 +272,13 @@ class RimeRuntime final {
     if (directory_error) {
       return;
     }
-    for (const auto* overlay : {L"default.custom.yaml", L"rime_ice.custom.yaml"}) {
-      if (!CopyFileIfDifferent(shared_data_path / overlay, user_data_path / overlay)) {
-        return;
-      }
+    if (!UpdateBundledOverlay(shared_data_path / L"default.custom.yaml",
+                              user_data_path / L"default.custom.yaml",
+                              kReleasedDefaultOverlayHashes) ||
+        !UpdateBundledOverlay(shared_data_path / L"rime_ice.custom.yaml",
+                              user_data_path / L"rime_ice.custom.yaml",
+                              kReleasedRimeIceOverlayHashes)) {
+      return;
     }
 
     module_ = LoadLibraryExW(library_path.c_str(), nullptr,

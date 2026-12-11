@@ -6,6 +6,8 @@
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <iterator>
+#include <fstream>
 #include <iostream>
 #include <map>
 #include <string>
@@ -132,14 +134,44 @@ PrepareUnchangedOverlays(const std::filesystem::path& executable_path) {
   return timestamps;
 }
 
+constexpr std::string_view kUserOverlayEdit = "\n# edited by the user; Ziliu must keep this\n";
+
+// Simulates a user who edited default.custom.yaml after Ziliu installed it.
+std::string PrepareUserEditedOverlay(const std::filesystem::path& executable_path) {
+  const std::filesystem::path user_data_path = UserDataPath();
+  if (user_data_path.empty()) return {};
+  const auto source = executable_path.parent_path() / "data" / "rime" / "default.custom.yaml";
+  std::ifstream input(source, std::ios::binary);
+  std::string content((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+  Expect(!content.empty(), "bundled default overlay should be readable");
+  content += kUserOverlayEdit;
+  std::ofstream output(user_data_path / "default.custom.yaml", std::ios::binary | std::ios::trunc);
+  output << content;
+  Expect(static_cast<bool>(output), "user-edited overlay fixture should be written");
+  return content;
+}
+
+std::string ReadText(const std::filesystem::path& path) {
+  std::ifstream input(path, std::ios::binary);
+  return std::string((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+}
+
 }  // namespace
 
 int main(int argument_count, char* arguments[]) {
   Expect(argument_count > 0 && arguments[0] != nullptr,
          "Rime test executable path should be available");
-  const auto overlay_timestamps =
+  auto overlay_timestamps =
       PrepareUnchangedOverlays(std::filesystem::absolute(arguments[0]));
+  const auto edited_overlay = PrepareUserEditedOverlay(std::filesystem::absolute(arguments[0]));
+  std::erase_if(overlay_timestamps, [](const auto& entry) {
+    return entry.first.filename() == "default.custom.yaml";
+  });
   auto engine = ziliu::broker::CreateEngine();
+  if (!edited_overlay.empty()) {
+    Expect(ReadText(UserDataPath() / "default.custom.yaml") == edited_overlay,
+           "a user-edited Rime overlay must never be replaced by the bundled copy");
+  }
   for (const auto& [overlay, expected_timestamp] : overlay_timestamps) {
     std::error_code file_error;
     const auto actual_timestamp = std::filesystem::last_write_time(overlay, file_error);
