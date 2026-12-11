@@ -70,6 +70,6 @@ if(ZILIU_BUILD_TESTS)
     add_dependencies(ziliu_cassotis_native_smoke ziliu_stage_cassotis_runtime)
     add_test(NAME ziliu_cassotis_native_smoke COMMAND ziliu_cassotis_native_smoke
              "$<TARGET_FILE_DIR:ZiliuBroker>/cassotis" "${CMAKE_BINARY_DIR}/cassotis-smoke-state")
-    set_tests_properties(ziliu_cassotis_native_smoke PROPERTIES TIMEOUT 25 RUN_SERIAL TRUE)
+    set_tests_properties(ziliu_cassotis_native_smoke PROPERTIES TIMEOUT 240 RUN_SERIAL TRUE)
   endif()
 endif()

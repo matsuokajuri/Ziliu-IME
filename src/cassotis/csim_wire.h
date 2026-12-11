@@ -18,7 +18,7 @@ inline constexpr std::uint32_t kMaxPayload = 16u * 1024u * 1024u;
 inline constexpr std::uint32_t kMaxText = 1024u * 1024u;
 enum Message : std::uint16_t {
   kPing = 3, kPong = 4, kCreate = 5, kDestroy = 6, kReset = 7,
-  kActive = 8, kKey = 10, kResult = 11, kGetState = 12, kSetState = 13,
+  kActive = 8, kSurrounding = 9, kKey = 10, kResult = 11, kGetState = 12, kSetState = 13,
   kPoll = 17
 };
 enum Key : std::uint16_t {
@@ -95,6 +95,16 @@ inline std::uint32_t ResponseSize(std::span<const std::uint8_t> header,
   const auto size = static_cast<std::uint32_t>(in.Get(4));
   Need(size <= kMaxPayload);
   return size;
+}
+// imt_set_surrounding: payload header, int32 cursor offset (UTF-16 units),
+// then the UTF-8 text. The engine uses text[0, cursor) as left context.
+inline Bytes SurroundingPayload(std::wstring_view text) {
+  Need(text.size() <= 0x7fffffffu);
+  Bytes result;
+  Put(result, 1, 2); Put(result, 0, 2);
+  Put(result, text.size(), 4);
+  PutText(result, text);
+  return result;
 }
 inline Bytes KeyPayload(Key key, std::wstring_view text, std::uint64_t tick) {
   Bytes result;

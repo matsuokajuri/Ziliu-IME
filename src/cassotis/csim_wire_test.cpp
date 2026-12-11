@@ -37,6 +37,10 @@ int main() {
   auto payload = KeyPayload(kText, L"你", 0x0102030405060708ull);
   Check(payload.size() == 35 && payload[24] == 4 && payload[28] == 3 &&
         payload[32] == 0xe4 && payload[33] == 0xbd && payload[34] == 0xa0);
+  const auto surrounding = SurroundingPayload(L"汽车");
+  Check(surrounding.size() == 18 && surrounding[0] == 1 && surrounding[4] == 2 &&
+        surrounding[8] == 6 && surrounding[12] == 0xe6);
+  Check(SurroundingPayload(L"").size() == 12);
   auto frame = Frame(kPong, 7, 8, 9, payload);
   Check(frame.size() == 44 + payload.size() && frame[0] == 'C' && frame[3] == 'M');
   const auto header = std::span<const std::uint8_t>(frame).first(kHeader);

@@ -4,9 +4,12 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <thread>
 #include <chrono>
+#include <limits>
+#include <memory>
 #include <mutex>
+#include <string>
+#include <thread>
 #include <utility>
 
 namespace ziliu::cassotis {
@@ -16,6 +19,18 @@ using Clock = std::chrono::steady_clock;
 using wire::Bytes;
 using wire::Need;
 using wire::Message;
+
+// Upstream Cassotis keeps at most 64 characters of left context.
+constexpr std::size_t kLeftContextLimit = 64;
+// Startup includes loading the language model; a cold disk can be slow.
+constexpr auto kWarmupBudget = 30s;
+// A host that stayed up this long is considered healthy again, so a later
+// failure restarts the backoff from its shortest delay.
+constexpr auto kHealthyUptime = 60s;
+constexpr auto kMaximumBackoff = 30s;
+// The no-learning host is recycled after this much idle time so in-memory
+// session history from one restricted field never lingers indefinitely.
+constexpr auto kRestrictedIdleRecycle = 60s;
 
 class Handle {
  public:
@@ -67,49 +82,114 @@ std::wstring Quote(const std::wstring& value) {
   return output;
 }
 
+// One private ZiliuCassotisHost.exe child, shared by the sessions of one kind
+// (ordinary, or restricted without a user dictionary).
+//
+// Lifecycle: the child is started asynchronously by EnsureRunning(). Any
+// transport failure kills it (Stop) and schedules a restart with exponential
+// backoff; each successful start bumps incarnation(), which invalidates every
+// engine bound to the previous child so the Broker drops those sessions and
+// the TIP creates fresh ones. Operations are never replayed: a request whose
+// commit/learning outcome is unknown is abandoned.
+//
+// Locking: `operations` serializes all pipe traffic and is held by the warmup
+// thread while it starts the child. `lifecycle_` guards restart bookkeeping;
+// it may be taken while holding `operations`, never the other way round.
 class Transport {
  public:
   Transport(std::filesystem::path exe, std::filesystem::path sc, std::filesystem::path tc,
             std::filesystem::path user)
       : exe_(std::move(exe)), sc_(std::move(sc)), tc_(std::move(tc)), user_(std::move(user)) {}
 
-  ~Transport() { warmup_.request_stop(); if (warmup_.joinable()) warmup_.join(); }
-  void Warmup() {
-    warmup_ = std::jthread([this](std::stop_token stop) {
-      std::unique_lock lock(operations);
-      try {
-        const auto deadline = Clock::now() + 12s;
-        const Bytes ping{67, 83, 73, 77};
-        Need(Ask(wire::kPing, wire::kPong, 0, 0, deadline, ping, stop) == ping);
-        Configure(false, deadline);
-        ready_.store(true);
-      } catch (...) { Stop(); }
-    });
+  ~Transport() {
+    {
+      std::lock_guard lock(lifecycle_);
+      shutting_down_ = true;
+    }
+    if (warmup_.joinable()) {
+      warmup_.request_stop();
+      warmup_.join();
+    }
   }
+
+  [[nodiscard]] bool learning() const noexcept { return !user_.empty(); }
   [[nodiscard]] bool ready() const noexcept { return ready_.load(); }
+  [[nodiscard]] std::uint64_t incarnation() const noexcept { return incarnation_.load(); }
   [[nodiscard]] std::uint64_t revision() const noexcept { return revision_.load(); }
+  // Dictionary generation shared by every session of this child: even and
+  // nonzero only while no request is in flight. Each request may learn, so it
+  // consumes two values; values are never reused, including across restarts.
+  [[nodiscard]] std::uint64_t epoch() const noexcept {
+    const auto value = epoch_.load();
+    return ready_.load() && value >= 2 && (value & 1U) == 0 ? value : 0;
+  }
+
+  // Non-blocking: starts the child in the background when it is down and the
+  // restart backoff has elapsed.
+  void EnsureRunning() {
+    std::lock_guard lock(lifecycle_);
+    if (ready_.load() || warming_ || shutting_down_ || Clock::now() < next_attempt_) return;
+    if (warmup_.joinable()) warmup_.join();  // The previous attempt has finished.
+    warming_ = true;
+    stop_recorded_ = false;
+    warmup_ = std::jthread([this](std::stop_token stop) { Warm(stop); });
+  }
+
+  // Restricted host only: restart it (no failure, no backoff) when no session
+  // has used it for a while, discarding all in-memory session history.
+  void RecycleIfIdle(Clock::duration idle_limit) {
+    {
+      std::lock_guard lock(lifecycle_);
+      if (live_engines_ != 0 || !ready_.load() || Clock::now() - idle_since_ < idle_limit) return;
+    }
+    std::unique_lock operation(operations, std::try_to_lock);
+    if (!operation) return;
+    Kill();
+    std::lock_guard lock(lifecycle_);
+    next_attempt_ = Clock::now();
+  }
+
+  void Acquire() {
+    std::lock_guard lock(lifecycle_);
+    ++live_engines_;
+  }
+  void Release() {
+    std::lock_guard lock(lifecycle_);
+    if (live_engines_ != 0 && --live_engines_ == 0) idle_since_ = Clock::now();
+  }
+
   std::timed_mutex operations;
+
   std::uint64_t NextContext() {
     Need(next_context_ != 0);
     return next_context_++;
   }
+
+  // Kills the child after a failure and schedules a restart. Call with
+  // `operations` held (or from the warmup thread, which holds it).
   void Stop() noexcept {
-    ready_.store(false);
-    failed_ = true;
-    write_.Reset(); read_.Reset(); job_.Reset(); process_.Reset();
+    Kill();
+    std::lock_guard lock(lifecycle_);
+    if (stop_recorded_) return;
+    stop_recorded_ = true;
+    const auto now = Clock::now();
+    if (now - ready_since_ >= kHealthyUptime) failures_ = 0;
+    failures_ = std::min(failures_ + 1, 7);
+    const auto delay = std::chrono::milliseconds(500) * (1 << (failures_ - 1));
+    next_attempt_ = now + std::min<Clock::duration>(delay, kMaximumBackoff);
   }
+
   Bytes Ask(Message type, Message expected, std::uint64_t context,
             std::uint64_t generation, Clock::time_point deadline, const Bytes& payload = {},
             std::stop_token stop = {}) {
     try {
-      Need(!failed_ && Clock::now() < deadline && next_request_ != 0);
-      if (!process_) Start();
+      Need(static_cast<bool>(process_) && Clock::now() < deadline && next_request_ != 0);
       const auto id = next_request_++;
       const auto frame = wire::Frame(type, id, context, generation, payload);
       // Anonymous pipe has a 4 KiB buffer. Serialized round trips guarantee
       // no queued write remains at this point; every request fits the buffer.
-      Need(frame.size() <= 4096 && Clock::now() < deadline &&
-           WaitForSingleObject(process_.Get(), 0) == WAIT_TIMEOUT);
+      Need(frame.size() <= 4096 && WaitForSingleObject(process_.Get(), 0) == WAIT_TIMEOUT);
+      BeginMutation();
       DWORD n = 0;
       Need(WriteFile(write_.Get(), frame.data(), static_cast<DWORD>(frame.size()), &n, nullptr) &&
            n == frame.size());
@@ -117,9 +197,10 @@ class Transport {
       Read(header, deadline, stop);
       Bytes response(wire::ResponseSize(header, expected, id, context, generation));
       Read(response, deadline, stop);
+      EndMutation();
       return response;
     } catch (...) {
-      Stop(); // Never replay an operation with unknown commit/learning outcome.
+      Stop();  // Never replay an operation with unknown commit/learning outcome.
       throw;
     }
   }
@@ -143,14 +224,66 @@ class Transport {
     Need(previous != UINT64_MAX);
     revision_.store(previous + 1);
   }
+
  private:
+  void Warm(std::stop_token stop) {
+    std::unique_lock lock(operations);
+    bool started = false;
+    try {
+      const auto deadline = Clock::now() + kWarmupBudget;
+      Start();
+      const Bytes ping{67, 83, 73, 77};
+      Need(Ask(wire::kPing, wire::kPong, 0, 0, deadline, ping, stop) == ping);
+      Configure(false, deadline);
+      started = true;
+    } catch (...) {
+      Stop();
+    }
+    std::lock_guard guard(lifecycle_);
+    if (started && !shutting_down_) {
+      incarnation_.fetch_add(1);
+      ready_since_ = Clock::now();
+      idle_since_ = ready_since_;
+      EndMutation();  // A restarted child starts from a fresh, unused generation.
+      ready_.store(true);
+    }
+    warming_ = false;  // Must stay the last use of lifecycle_ in this thread.
+  }
+
+  void Kill() noexcept {
+    ready_.store(false);
+    BeginMutation();
+    write_.Reset(); read_.Reset();
+    job_.Reset();  // KILL_ON_JOB_CLOSE terminates the child.
+    process_.Reset();
+    state_.clear();
+  }
+
+  void BeginMutation() noexcept {
+    const auto value = epoch_.load();
+    if ((value & 1U) == 0 && value < std::numeric_limits<std::uint64_t>::max() - 2) {
+      epoch_.store(value + 1);
+    } else if ((value & 1U) == 0) {
+      epoch_.store(std::numeric_limits<std::uint64_t>::max());  // Exhausted: fail closed.
+    }
+  }
+  void EndMutation() noexcept {
+    const auto value = epoch_.load();
+    if ((value & 1U) != 0 && value != std::numeric_limits<std::uint64_t>::max()) {
+      epoch_.store(value + 1);
+    }
+  }
+
   void Start() {
-    Need(exe_.is_absolute() && sc_.is_absolute() && tc_.is_absolute() && user_.is_absolute());
-    MEMORYSTATUSEX memory{};
-    memory.dwLength = sizeof(memory);
-    Need(GlobalMemoryStatusEx(&memory) && memory.ullAvailPhys >= 8ull * 1024ull * 1024ull * 1024ull);
+    Need(exe_.is_absolute() && sc_.is_absolute() && tc_.is_absolute() &&
+         (user_.empty() || user_.is_absolute()));
     Need(std::filesystem::is_regular_file(exe_) && std::filesystem::is_regular_file(sc_) &&
          std::filesystem::is_regular_file(tc_));
+    if (!user_.empty()) {
+      std::error_code error;
+      std::filesystem::create_directories(user_.parent_path(), error);
+      Need(!error);
+    }
     SECURITY_ATTRIBUTES inherit{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
     HANDLE in_read = nullptr, in_write = nullptr, out_read = nullptr, out_write = nullptr;
     Need(CreatePipe(&in_read, &in_write, &inherit, 4096) != FALSE);
@@ -164,6 +297,8 @@ class Transport {
     Need(static_cast<bool>(child_error));
     Handle group(CreateJobObjectW(nullptr, nullptr));
     Need(static_cast<bool>(group));
+    // No free-memory admission gate and no CPU affinity cap: the host picks its
+    // own model thread count. A hard per-process commit limit still bounds it.
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE |
         JOB_OBJECT_LIMIT_PROCESS_MEMORY | JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
@@ -183,6 +318,7 @@ class Transport {
     start.StartupInfo.hStdError = child_error.Get();
     start.lpAttributeList = attributes.Get();
     PROCESS_INFORMATION pi{};
+    // An empty user dictionary runs the engine without any persistent learning.
     std::wstring args = Quote(exe_.native()) + L" --stdio --dictionary " + Quote(sc_.native()) +
                          L" --dictionary-traditional " + Quote(tc_.native()) +
                          L" --user-dictionary " + Quote(user_.native());
@@ -191,15 +327,9 @@ class Transport {
          exe_.parent_path().c_str(), &start.StartupInfo, &pi) != FALSE);
     Handle process(pi.hProcess), thread(pi.hThread);
     if (!AssignProcessToJobObject(group.Get(), process.Get())) {
-      TerminateProcess(process.Get(), 1); // This suspended process is ours.
+      TerminateProcess(process.Get(), 1);  // This suspended process is ours.
       Need(false);
     }
-    DWORD_PTR allowed = 0, system = 0;
-    Need(GetProcessAffinityMask(process.Get(), &allowed, &system) != FALSE && allowed != 0);
-    const DWORD_PTR first = allowed & (~allowed + 1);
-    const DWORD_PTR remaining = allowed & ~first;
-    const DWORD_PTR second = remaining & (~remaining + 1);
-    Need(SetProcessAffinityMask(process.Get(), first | second) != FALSE);
     Need(ResumeThread(thread.Get()) != static_cast<DWORD>(-1));
     process_ = std::move(process); write_ = std::move(parent_write);
     read_ = std::move(parent_read); job_ = std::move(group);
@@ -220,39 +350,62 @@ class Transport {
       data = data.subspan(n);
     }
   }
+
   const std::filesystem::path exe_, sc_, tc_, user_;
+  // Guarded by `operations`.
   Handle process_, write_, read_, job_;
   std::uint64_t next_request_ = 1, next_context_ = 1;
-  bool failed_ = false;
   Bytes state_;
+  // Lock-free readers.
   std::atomic<bool> ready_{false};
   std::atomic<std::uint64_t> revision_{1};
+  std::atomic<std::uint64_t> incarnation_{0};
+  std::atomic<std::uint64_t> epoch_{1};  // Odd: unavailable until the first start.
+  // Guarded by `lifecycle_`.
+  std::mutex lifecycle_;
+  bool warming_ = false;
+  bool shutting_down_ = false;
+  bool stop_recorded_ = false;
+  int failures_ = 0;
+  std::size_t live_engines_ = 0;
+  Clock::time_point next_attempt_{};
+  Clock::time_point ready_since_{};
+  Clock::time_point idle_since_{};
   std::jthread warmup_;
 };
 
 class CassotisEngine final : public core::Engine {
  public:
-  explicit CassotisEngine(std::shared_ptr<Transport> peer) : peer_(std::move(peer)) {
-    const auto deadline = Clock::now() + 32ms;
-    std::unique_lock lock(peer_->operations, std::defer_lock);
-    Need(lock.try_lock_until(deadline));
-    try {
-      Need(peer_->ready());
-      snapshot_revision_ = peer_->revision();
-      context_ = peer_->NextContext();
-      peer_->Empty(wire::kCreate, context_, generation_, deadline);
-      peer_->Empty(wire::kActive, context_, generation_, deadline, {1, 0, 0, 0, 1});
-    } catch (...) {
-      peer_->Stop();
-      throw;
-    }
+  CassotisEngine(std::shared_ptr<Transport> peer, bool restricted)
+      : peer_(std::move(peer)), restricted_(restricted), incarnation_(peer_->incarnation()) {
+    Need(peer_->ready() && incarnation_ != 0);
+    snapshot_revision_ = peer_->revision();
+    peer_->Acquire();
   }
   ~CassotisEngine() override {
-    if (!peer_->ready()) return;
-    const auto deadline = Clock::now() + 25ms;
-    std::unique_lock lock(peer_->operations, std::defer_lock);
-    if (!lock.try_lock_until(deadline)) return;
-    try { peer_->Empty(wire::kDestroy, context_, generation_, deadline); } catch (...) {}
+    if (context_ != 0 && Healthy()) {
+      const auto deadline = Clock::now() + 25ms;
+      std::unique_lock lock(peer_->operations, std::defer_lock);
+      if (lock.try_lock_until(deadline) && Healthy()) {
+        try { peer_->Empty(wire::kDestroy, context_, generation_, deadline); } catch (...) {}
+      }
+    }
+    SecureZeroMemory(left_context_.data(), left_context_.size() * sizeof(wchar_t));
+    peer_->Release();
+  }
+  [[nodiscard]] bool Healthy() const noexcept override {
+    return peer_->ready() && peer_->incarnation() == incarnation_;
+  }
+  [[nodiscard]] std::uint64_t DictionaryEpoch() const noexcept override {
+    return Healthy() ? peer_->epoch() : 0;
+  }
+  [[nodiscard]] core::VersionedCompositionSnapshot SnapshotWithDictionaryEpoch() const override {
+    // The generation under which this session's result was produced, captured
+    // inside the serialized operation; later traffic from other sessions does
+    // not retroactively relabel it.
+    auto snapshot = Snapshot();
+    const bool current = Healthy() && snapshot_revision_ == peer_->revision();
+    return {std::move(snapshot), current ? result_epoch_ : 0};
   }
   void Reset() override {
     Run([&](auto deadline) {
@@ -281,6 +434,13 @@ class CassotisEngine final : public core::Engine {
   }
   void SetChineseCandidatesOnly(bool enabled) override {
     chinese_only_ = enabled; offset_ = 0;
+  }
+  void SetLeftContext(std::wstring_view text) override {
+    if (restricted_) return;  // Defense in depth: SessionHost already drops it.
+    if (text.size() > kLeftContextLimit) text.remove_prefix(text.size() - kLeftContextLimit);
+    SecureZeroMemory(left_context_.data(), left_context_.size() * sizeof(wchar_t));
+    left_context_.assign(text);
+    left_context_pending_ = true;
   }
   core::SelectionResult Select(std::size_t index) override {
     core::SelectionResult commit;
@@ -314,7 +474,7 @@ class CassotisEngine final : public core::Engine {
     return commit;
   }
   core::CompositionSnapshot Snapshot() const override {
-    if (failed_ || !peer_->ready() || snapshot_revision_ != peer_->revision()) return {};
+    if (!Healthy() || snapshot_revision_ != peer_->revision()) return {};
     core::CompositionSnapshot out;
     const auto& current = result_.snapshot;
     out.preedit = current.preedit;
@@ -335,17 +495,41 @@ class CassotisEngine final : public core::Engine {
     out.has_next_page = end < visible.size() || current.has_next_page;
     return out;
   }
+
  private:
-  template <class Operation> void Run(Operation op) {
-    if (failed_ || !peer_->ready()) return;
+  template <class Operation> bool Run(Operation op) {
+    if (!Healthy()) {
+      // The child died or was replaced. Ask for a restart; the Broker drops
+      // this session on its next request and the TIP buffers keys meanwhile.
+      peer_->EnsureRunning();
+      result_ = {}; offset_ = 0;
+      return false;
+    }
     // A port smoke sample took 70 ms even before the TSF hop. Do not use
     // the performance target as a transport-failure timer. The full latency
     // gate is measured separately, and a timed-out request is never replayed.
     const auto deadline = Clock::now() + 200ms;
     std::unique_lock lock(peer_->operations, std::defer_lock);
-    if (!lock.try_lock_until(deadline)) { failed_ = true; result_ = {}; return; }
-    try { op(deadline); }
-    catch (...) { peer_->Stop(); failed_ = true; result_ = {}; offset_ = 0; }
+    // Busy (another session or a warmup holds the pipe): this key is simply
+    // not handled. It is not a transport failure and must not kill the child.
+    if (!lock.try_lock_until(deadline) || !Healthy()) return false;
+    try {
+      EnsureContext(deadline);
+      op(deadline);
+      result_epoch_ = peer_->epoch();
+      return true;
+    } catch (...) {
+      peer_->Stop();
+      result_ = {}; offset_ = 0;
+      peer_->EnsureRunning();
+      return false;
+    }
+  }
+  void EnsureContext(Clock::time_point deadline) {
+    if (context_ != 0) return;
+    context_ = peer_->NextContext();
+    peer_->Empty(wire::kCreate, context_, generation_, deadline);
+    peer_->Empty(wire::kActive, context_, generation_, deadline, {1, 0, 0, 0, 1});
   }
   std::uint64_t Advance() {
     Need(generation_ != UINT64_MAX);
@@ -361,6 +545,15 @@ class CassotisEngine final : public core::Engine {
     Run([&](auto deadline) {
       peer_->Configure(traditional_, deadline);
       snapshot_revision_ = peer_->revision();
+      if (left_context_pending_ && result_.snapshot.preedit.empty()) {
+        // Left context applies to the composition this key starts.
+        auto payload = wire::SurroundingPayload(left_context_);
+        left_context_pending_ = false;
+        SecureZeroMemory(left_context_.data(), left_context_.size() * sizeof(wchar_t));
+        left_context_.clear();
+        peer_->Empty(wire::kSurrounding, context_, Advance(), deadline, payload);
+        SecureZeroMemory(payload.data(), payload.size());
+      }
       Send(key, text, deadline);
       handled = result_.consumed;
       offset_ = 0;
@@ -376,7 +569,7 @@ class CassotisEngine final : public core::Engine {
     return visible;
   }
   bool Page(bool down) {
-    if (failed_ || !peer_->ready() || snapshot_revision_ != peer_->revision()) return false;
+    if (!Healthy() || snapshot_revision_ != peer_->revision()) return false;
     const auto visible = Visible();
     if (down && offset_ + page_size_ < visible.size()) { offset_ += page_size_; return true; }
     if (!down && offset_ != 0) { offset_ -= page_size_; return true; }
@@ -389,27 +582,36 @@ class CassotisEngine final : public core::Engine {
     return true;
   }
   std::shared_ptr<Transport> peer_;
-  std::uint64_t context_ = 0, generation_ = 1, snapshot_revision_ = 0;
+  const bool restricted_;
+  const std::uint64_t incarnation_;
+  std::uint64_t context_ = 0, generation_ = 1, snapshot_revision_ = 0, result_epoch_ = 0;
   std::size_t page_size_ = 9, offset_ = 0;
-  bool traditional_ = false, chinese_only_ = true, failed_ = false;
+  bool traditional_ = false, chinese_only_ = true, left_context_pending_ = false;
+  std::wstring left_context_;
   wire::Result result_;
 };
-}
+}  // namespace
 
 core::SessionHost::EngineFactory CreateEngineFactory(
     const std::filesystem::path& bundled_host_exe,
     const std::filesystem::path& simplified_dictionary,
     const std::filesystem::path& traditional_dictionary,
     const std::filesystem::path& user_dictionary) {
-  auto peer = std::make_shared<Transport>(bundled_host_exe, simplified_dictionary,
-                                          traditional_dictionary, user_dictionary);
-  peer->Warmup();
-  return [peer = std::move(peer)](bool restricted) -> std::unique_ptr<core::Engine> {
-    if (restricted) return core::CreateStubEngineForSession(true);
-    if (!peer->ready()) return nullptr;
-    try { return std::make_unique<CassotisEngine>(peer); }
+  auto ordinary = std::make_shared<Transport>(bundled_host_exe, simplified_dictionary,
+                                              traditional_dictionary, user_dictionary);
+  // Restricted fields get the real engine in a separate child that has no
+  // user dictionary: nothing typed there is learned or persisted, and nothing
+  // from ordinary input is visible to it. Started on first use.
+  auto restricted = std::make_shared<Transport>(bundled_host_exe, simplified_dictionary,
+                                                traditional_dictionary, std::filesystem::path{});
+  ordinary->EnsureRunning();
+  return [ordinary, restricted](bool is_restricted) -> std::unique_ptr<core::Engine> {
+    const auto& peer = is_restricted ? restricted : ordinary;
+    if (is_restricted) peer->RecycleIfIdle(kRestrictedIdleRecycle);
+    peer->EnsureRunning();
+    if (!peer->ready()) return nullptr;  // The TIP buffers keys and retries.
+    try { return std::make_unique<CassotisEngine>(peer, is_restricted); }
     catch (...) { return nullptr; }
   };
 }
-}
-
+}  // namespace ziliu::cassotis
