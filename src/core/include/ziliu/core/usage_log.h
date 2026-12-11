@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ziliu/core/engine.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -52,6 +54,10 @@ struct Event {
   std::uint32_t duration_ms = 0; // From the composition's first key to this event.
   bool traditional = false;
   std::vector<std::wstring> candidates;  // The page as shown, truncated.
+  // Cassotis only: the short-word ranking group containing `chosen` (features
+  // are numbers; candidate texts stay in the encrypted local log). Training
+  // data for the personal ranker; never part of any aggregate.
+  std::optional<RankingGroup> ranking;
 
   bool operator==(const Event&) const = default;
 
@@ -59,8 +65,11 @@ struct Event {
   [[nodiscard]] std::uint32_t rank() const noexcept { return page * page_size + index; }
 };
 
-// Bounded, single-line UTF-8 encoding without a trailing newline. Fields are
-// clipped to the limits above. Decode rejects anything malformed.
+inline constexpr std::size_t kMaximumRankingRows = 16;
+
+// Bounded, single-line UTF-8 encoding without a trailing newline ("z2"; "z1"
+// lines without ranking are still decoded). Fields are clipped to the limits
+// above. Decode rejects anything malformed.
 [[nodiscard]] std::string EncodeEvent(const Event& event);
 [[nodiscard]] std::optional<Event> DecodeEvent(std::string_view line);
 

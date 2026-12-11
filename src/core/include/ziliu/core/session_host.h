@@ -4,10 +4,12 @@
 #include "ziliu/core/ipc_protocol.h"
 #include "ziliu/core/usage_log.h"
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -57,6 +59,12 @@ class SessionHost final {
   [[nodiscard]] ipc::Response Handle(const ipc::Request& request);
   [[nodiscard]] std::size_t session_count() const noexcept { return sessions_.size(); }
 
+  // Thread-safe idle signals for background maintenance (e.g. swapping in a
+  // verified engine update): monotonic time of the last request, and whether
+  // any session currently has uncommitted input.
+  [[nodiscard]] std::uint64_t last_request_ms() const noexcept { return last_request_ms_.load(); }
+  [[nodiscard]] bool any_composing() const noexcept { return composing_sessions_.load() != 0; }
+
  private:
   struct Session final {
     Session(std::unique_ptr<Engine> value, bool is_restricted)
@@ -77,6 +85,7 @@ class SessionHost final {
     std::uint32_t left_context_length = 0;
     std::uint64_t started_ms = 0;
     bool traditional = false;
+    bool has_input = false;  // Preedit pending after the last request (all sessions).
   };
 
   [[nodiscard]] std::uint64_t CreateSession(bool restricted);
@@ -86,11 +95,16 @@ class SessionHost final {
   void TrackKey(Session& session, wchar_t key);
   void Emit(std::uint64_t session_id, Session& session, usage::EventKind kind,
             const CompositionSnapshot& before, std::uint32_t index, std::wstring chosen,
-            std::wstring commit, bool partial);
+            std::wstring commit, bool partial,
+            std::optional<RankingGroup> ranking = std::nullopt);
 
   EngineFactory engine_factory_;
+  void SetHasInput(Session& session, bool has_input) noexcept;
+
   UsageObserver usage_observer_;
   MonotonicClock clock_;
+  std::atomic<std::uint64_t> last_request_ms_{0};
+  std::atomic<std::size_t> composing_sessions_{0};
   std::unordered_map<std::uint64_t, Session> sessions_;
   std::uint64_t next_session_id_ = 1;
 };

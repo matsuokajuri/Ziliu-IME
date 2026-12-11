@@ -6,6 +6,9 @@ add_library(ziliu_core STATIC
   src/sogou_theme.cpp
   src/stub_engine.cpp
   src/usage_log.cpp
+  src/personal_ranker.cpp
+  src/user_patch.cpp
+  src/evaluation.cpp
   src/theme_catalog.cpp
   src/theme_manifest.cpp)
 

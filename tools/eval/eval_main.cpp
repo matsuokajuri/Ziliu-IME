@@ -9,6 +9,7 @@
 // blank lines and lines starting with '#' are ignored; "'" in pinyin is a
 // syllable separator.
 #include "ziliu/core/engine.h"
+#include "ziliu/core/evaluation.h"
 #include "ziliu/core/usage_log.h"
 
 #if defined(ZILIU_EVAL_RIME)
@@ -39,110 +40,9 @@ namespace {
 
 namespace fs = std::filesystem;
 using ziliu::core::Engine;
-using ziliu::core::usage::FromUtf8;
 using ziliu::core::usage::ToUtf8;
 
-constexpr std::size_t kPageSize = 9;
-
-struct Case {
-  std::string id;
-  std::string category;
-  std::wstring left_context;
-  std::wstring pinyin;
-  std::wstring expected;
-};
-
-struct Outcome {
-  int rank = -1;  // Position of `expected` on the first page, -1 if absent.
-  bool declined = false;
-  std::vector<std::wstring> top;
-};
-
-struct Tally {
-  std::size_t cases = 0;
-  std::size_t top1 = 0;
-  std::size_t top3 = 0;
-  std::size_t page = 0;
-};
-
-std::vector<std::string_view> SplitTabs(std::string_view line) {
-  std::vector<std::string_view> fields;
-  for (std::size_t start = 0;;) {
-    const auto tab = line.find('\t', start);
-    fields.push_back(line.substr(start, tab == line.npos ? line.npos : tab - start));
-    if (tab == line.npos) return fields;
-    start = tab + 1;
-  }
-}
-
-std::optional<std::vector<Case>> LoadCases(const fs::path& path, std::string* error) {
-  std::ifstream stream(path, std::ios::binary);
-  if (!stream) {
-    *error = "cannot open case file";
-    return std::nullopt;
-  }
-  std::vector<Case> cases;
-  std::string line;
-  bool header = true;
-  std::size_t number = 0;
-  while (std::getline(stream, line)) {
-    ++number;
-    if (!line.empty() && line.back() == '\r') line.pop_back();
-    if (number == 1 && line.starts_with("\xEF\xBB\xBF")) line.erase(0, 3);
-    if (line.empty() || line[0] == '#') continue;
-    const auto fields = SplitTabs(line);
-    if (header) {
-      header = false;
-      if (fields.size() == 5 && fields[0] == "id") continue;
-      *error = "missing header line";
-      return std::nullopt;
-    }
-    if (fields.size() != 5) {
-      *error = "line " + std::to_string(number) + ": expected 5 tab-separated fields";
-      return std::nullopt;
-    }
-    auto context = FromUtf8(fields[2]);
-    auto pinyin = FromUtf8(fields[3]);
-    auto expected = FromUtf8(fields[4]);
-    if (!context || !pinyin || !expected || pinyin->empty() || expected->empty() ||
-        !std::all_of(pinyin->begin(), pinyin->end(),
-                     [](wchar_t c) { return (c >= L'a' && c <= L'z') || c == L'\''; })) {
-      *error = "line " + std::to_string(number) + ": invalid field";
-      return std::nullopt;
-    }
-    cases.push_back({std::string(fields[0]), std::string(fields[1]), std::move(*context),
-                     std::move(*pinyin), std::move(*expected)});
-  }
-  if (cases.empty()) {
-    *error = "no cases";
-    return std::nullopt;
-  }
-  return cases;
-}
-
-Outcome Evaluate(Engine& engine, const Case& sample) {
-  Outcome outcome;
-  engine.Reset();
-  engine.SetLeftContext(sample.left_context);
-  for (const wchar_t key : sample.pinyin) {
-    const bool accepted = key == L'\'' ? engine.ProcessSeparator() : engine.ProcessLetter(key);
-    if (!accepted) {
-      outcome.declined = true;
-      break;
-    }
-  }
-  if (!outcome.declined) {
-    const auto candidates = engine.Snapshot().candidates;
-    for (std::size_t i = 0; i < candidates.size() && i < kPageSize; ++i) {
-      outcome.top.push_back(candidates[i].text);
-      if (outcome.rank < 0 && candidates[i].text == sample.expected) {
-        outcome.rank = static_cast<int>(i);
-      }
-    }
-  }
-  engine.Reset();
-  return outcome;
-}
+namespace evaluation = ziliu::core::evaluation;
 
 std::string Clean(std::wstring_view text) {
   std::string out = ToUtf8(text);
@@ -244,11 +144,18 @@ int wmain(int argc, wchar_t** argv) {
   if (!cases_path) return Usage();
 
   std::string error;
-  const auto cases = LoadCases(*cases_path, &error);
-  if (!cases) {
-    std::cerr << "Invalid case file: " << error << "\n";
+  std::ifstream case_stream(*cases_path, std::ios::binary);
+  const std::string case_text((std::istreambuf_iterator<char>(case_stream)), {});
+  const auto loaded = evaluation::LoadCases(case_text);
+  if (!case_stream && case_text.empty()) {
+    std::cerr << "Invalid case file: cannot open\n";
     return 2;
   }
+  if (!loaded.error.empty()) {
+    std::cerr << "Invalid case file: " << loaded.error << "\n";
+    return 2;
+  }
+  const auto* cases = &loaded.cases;
 
   // A brand-new directory every run: no learned data from a previous run or
   // from the user's profile can influence the score.
@@ -267,22 +174,17 @@ int wmain(int argc, wchar_t** argv) {
     std::cerr << "Engine unavailable: " << error << "\n";
     return 1;
   }
-  engine->SetChineseCandidatesOnly(true);
-  engine->SetTraditional(false);
-  engine->SetCandidatePageSize(kPageSize);
+  evaluation::Prepare(*engine);
 
-  Tally total;
-  std::map<std::string, Tally> by_category;
+  evaluation::Tally total;
+  std::map<std::string, evaluation::Tally> by_category;
   std::string report = "id\tcategory\tpinyin\texpected\trank\tfirst\ttop3\n";
   const auto started = std::chrono::steady_clock::now();
   for (const auto& sample : *cases) {
-    const auto outcome = Evaluate(*engine, sample);
-    for (Tally* tally : {&total, &by_category[sample.category]}) {
-      ++tally->cases;
-      if (outcome.rank == 0) ++tally->top1;
-      if (outcome.rank >= 0 && outcome.rank < 3) ++tally->top3;
-      if (outcome.rank >= 0) ++tally->page;
-    }
+    const auto outcome =
+        evaluation::Run(*engine, sample.left_context, sample.pinyin, sample.expected);
+    total.Add(outcome);
+    by_category[sample.category].Add(outcome);
     std::string top3;
     for (std::size_t i = 0; i < outcome.top.size() && i < 3; ++i) {
       if (i) top3 += " / ";

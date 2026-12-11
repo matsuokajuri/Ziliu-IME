@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -54,6 +55,22 @@ struct VersionedCompositionSnapshot {
 
 [[nodiscard]] bool IsChineseCandidate(std::wstring_view text) noexcept;
 
+// Features Cassotis' short-word choice ranker saw for one candidate (the 36
+// "detail" features of nc_char_lm_choose_short, in its order) and the stock
+// tree score. Local diagnostics for personal re-ranking; never exported.
+inline constexpr std::size_t kRankingFeatureCount = 36;
+struct RankingRow {
+  std::wstring text;
+  std::array<double, kRankingFeatureCount> features{};
+  double base_score = 0.0;
+  bool operator==(const RankingRow&) const = default;
+};
+struct RankingGroup {
+  bool with_context = false;
+  std::vector<RankingRow> rows;
+  bool operator==(const RankingGroup&) const = default;
+};
+
 class Engine {
  public:
   virtual ~Engine() = default;
@@ -78,6 +95,10 @@ class Engine {
   // backing process restarted). The host then drops the session so the client
   // creates a fresh one instead of talking to a dead engine forever.
   [[nodiscard]] virtual bool Healthy() const noexcept { return true; }
+  // Ranking groups the engine scored while producing the current candidates,
+  // oldest first. Only engines with a trainable ranker return any. Called by
+  // the Broker just before a selection is reported to the usage log.
+  [[nodiscard]] virtual std::vector<RankingGroup> LastRankingGroups() { return {}; }
   // Zero means no trustworthy dictionary generation is available. Nonzero
   // generations must never be reused after a dictionary mutation, including
   // learning in another session or background work. Scope: broker + session.

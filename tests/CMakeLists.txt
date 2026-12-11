@@ -144,3 +144,9 @@ add_test(NAME ziliu_eval_case_file
          COMMAND ZiliuEval --engine stub --cases "${PROJECT_SOURCE_DIR}/data/eval/ziliu-eval-v1.tsv"
                  --state "${CMAKE_BINARY_DIR}/test-state/eval")
 set_tests_properties(ziliu_eval_case_file PROPERTIES TIMEOUT 30)
+
+add_executable(ziliu_monthly_update_tests monthly_update_tests.cpp)
+target_link_libraries(ziliu_monthly_update_tests PRIVATE ziliu_core)
+ziliu_configure_target(ziliu_monthly_update_tests)
+add_test(NAME ziliu_monthly_update_tests COMMAND ziliu_monthly_update_tests)
+set_tests_properties(ziliu_monthly_update_tests PROPERTIES TIMEOUT 60)

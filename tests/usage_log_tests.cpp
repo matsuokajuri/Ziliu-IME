@@ -53,6 +53,17 @@ class FakeEngine final : public ziliu::core::Engine {
     preedit_.clear();
     return {true, words[index]};
   }
+  std::vector<ziliu::core::RankingGroup> LastRankingGroups() override {
+    ziliu::core::RankingGroup plain{false, {}};
+    plain.rows.push_back({L"油箱", {}, 1.5});
+    plain.rows.push_back({L"邮箱", {}, 0.5});
+    ziliu::core::RankingGroup context{true, {}};
+    context.rows.push_back({L"邮箱", {}, 2.0});
+    context.rows.push_back({L"油箱", {}, 1.0});
+    context.rows[0].features[6] = 0;
+    context.rows[1].features[6] = 1;
+    return {plain, context};
+  }
   [[nodiscard]] ziliu::core::CompositionSnapshot Snapshot() const override {
     if (preedit_.empty()) return {};
     return {preedit_, {{L"油箱", L"", 0}, {L"邮箱", L"", 0}, {L"又想", L"", 0}}, 0};
@@ -102,6 +113,12 @@ void TestEncoding() {
   event.duration_ms = 900;
   event.traditional = true;
   event.candidates = {L"油箱", L"邮\x1f箱", L"𠮷"};
+  ziliu::core::RankingGroup group{true, {}};
+  ziliu::core::RankingRow row{L"邮\x1d箱\x1e", {}, -1.25};
+  for (std::size_t i = 0; i < row.features.size(); ++i) row.features[i] = 0.5 * double(i) - 3;
+  group.rows = {row, row};
+  group.rows[1].text = L"油箱";
+  event.ranking = group;
   const auto line = usage::EncodeEvent(event);
   Expect(line.find('\n') == std::string::npos, "encoded event is a single line");
   const auto decoded = usage::DecodeEvent(line);
@@ -109,6 +126,18 @@ void TestEncoding() {
   Expect(event.rank() == 7, "rank counts earlier pages");
 
   Expect(!usage::DecodeEvent("").has_value(), "empty line rejected");
+
+  usage::Event plain_event = event;
+  plain_event.ranking.reset();
+  std::string v1 = usage::EncodeEvent(plain_event);
+  Expect(v1.ends_with("\t"), "absent ranking is an empty last field");
+  v1.pop_back();
+  v1.replace(0, 2, "z1");
+  const auto old = usage::DecodeEvent(v1);
+  Expect(old.has_value() && *old == plain_event, "z1 lines from the previous version decode");
+  std::string broken = line;
+  broken.replace(broken.rfind(','), 1, ";");
+  Expect(!usage::DecodeEvent(broken).has_value(), "malformed ranking rejected");
   Expect(!usage::DecodeEvent(line.substr(0, line.size() / 2)).has_value(), "truncated line rejected");
   std::string bad = line;
   bad.replace(0, 2, "z9");
@@ -154,6 +183,9 @@ void TestSessionTracking() {
     Expect(e.chosen == L"邮箱" && e.commit == L"邮箱" && !e.partial, "chosen and commit recorded");
     Expect(e.candidates.size() == 3 && e.candidates[0] == L"油箱", "candidate page recorded");
     Expect(e.duration_ms > 0, "duration measured");
+    Expect(e.ranking.has_value() && e.ranking->with_context && e.ranking->rows.size() == 2 &&
+               e.ranking->rows[0].text == L"邮箱",
+           "the last ranking group with the chosen word is kept");
     const auto line = usage::EncodeEvent(e);
     Expect(line.find(usage::ToUtf8(L"扫描")) == std::string::npos,
            "left-context text never enters the log");

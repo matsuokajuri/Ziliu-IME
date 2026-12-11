@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <cstdio>
 #include <set>
 #include <tuple>
@@ -13,8 +14,12 @@
 namespace ziliu::core::usage {
 namespace {
 
-constexpr std::string_view kMagic = "z1";
-constexpr std::size_t kFieldCount = 20;
+constexpr std::string_view kMagicV1 = "z1";
+constexpr std::string_view kMagic = "z2";
+constexpr std::size_t kFieldCountV1 = 20;
+constexpr std::size_t kFieldCount = 21;
+constexpr char kRowSeparator = '\x1d';
+constexpr char kTextEnd = '\x1e';
 constexpr std::size_t kMaximumPreedit = kMaximumKeys * 2;
 constexpr std::size_t kMaximumCommit = 256;
 constexpr std::size_t kMaximumEngineName = 16;
@@ -81,6 +86,8 @@ void AppendEscaped(std::string_view text, std::string* out) {
       case '\n': out->append("\\n"); break;
       case '\r': out->append("\\r"); break;
       case kCandidateSeparator: out->append("\\u"); break;
+      case kRowSeparator: out->append("\\g"); break;
+      case kTextEnd: out->append("\\e"); break;
       default: out->push_back(c); break;
     }
   }
@@ -91,7 +98,10 @@ std::optional<std::string> Unescape(std::string_view text) {
   out.reserve(text.size());
   for (std::size_t i = 0; i < text.size(); ++i) {
     const char c = text[i];
-    if (c == '\n' || c == '\r' || c == kCandidateSeparator) return std::nullopt;
+    if (c == '\n' || c == '\r' || c == kCandidateSeparator || c == kRowSeparator ||
+        c == kTextEnd) {
+      return std::nullopt;
+    }
     if (c != '\\') {
       out.push_back(c);
       continue;
@@ -103,6 +113,8 @@ std::optional<std::string> Unescape(std::string_view text) {
       case 'n': out.push_back('\n'); break;
       case 'r': out.push_back('\r'); break;
       case 'u': out.push_back(kCandidateSeparator); break;
+      case 'g': out.push_back(kRowSeparator); break;
+      case 'e': out.push_back(kTextEnd); break;
       default: return std::nullopt;
     }
   }
@@ -225,6 +237,82 @@ std::string TsvCell(std::wstring_view text) {
   return out;
 }
 
+void AppendDouble(std::string* out, double value) {
+  char buffer[32];
+  std::snprintf(buffer, sizeof(buffer), "%.7g", std::isfinite(value) ? value : 0.0);
+  out->append(buffer);
+}
+
+std::optional<double> DoubleField(std::string_view text) {
+  double value = 0.0;
+  if (text.empty()) return std::nullopt;
+  const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+  if (error != std::errc{} || end != text.data() + text.size() || !std::isfinite(value)) {
+    return std::nullopt;
+  }
+  return value;
+}
+
+// "" when absent; otherwise 'c' (ranked with context) or 'p' (plain), then per
+// row: RS, escaped text, US-like end mark, 37 comma-separated numbers.
+std::string EncodeRanking(const std::optional<RankingGroup>& group) {
+  if (!group) return {};
+  std::string out(1, group->with_context ? 'c' : 'p');
+  const auto count = std::min(group->rows.size(), kMaximumRankingRows);
+  for (std::size_t i = 0; i < count; ++i) {
+    const auto& row = group->rows[i];
+    out.push_back(kRowSeparator);
+    AppendEscaped(ToUtf8(Clip(row.text, kMaximumCandidateLength)), &out);
+    out.push_back(kTextEnd);
+    for (std::size_t f = 0; f < kRankingFeatureCount; ++f) {
+      AppendDouble(&out, row.features[f]);
+      out.push_back(',');
+    }
+    AppendDouble(&out, row.base_score);
+  }
+  return out;
+}
+
+std::optional<std::optional<RankingGroup>> DecodeRanking(std::string_view field) {
+  if (field.empty()) return std::optional<RankingGroup>{};
+  if (field[0] != 'c' && field[0] != 'p') return std::nullopt;
+  RankingGroup group;
+  group.with_context = field[0] == 'c';
+  field.remove_prefix(1);
+  while (!field.empty()) {
+    if (field[0] != kRowSeparator || group.rows.size() >= kMaximumRankingRows) return std::nullopt;
+    field.remove_prefix(1);
+    const auto end = field.find(kTextEnd);
+    if (end == field.npos) return std::nullopt;
+    auto text = WideField(field.substr(0, end), kMaximumCandidateLength);
+    if (!text) return std::nullopt;
+    field.remove_prefix(end + 1);
+    const auto next = field.find(kRowSeparator);
+    const auto numbers = field.substr(0, next);
+    field.remove_prefix(next == field.npos ? field.size() : next);
+    RankingRow row;
+    row.text = std::move(*text);
+    std::size_t index = 0;
+    for (std::size_t start = 0;; ++index) {
+      const auto comma = numbers.find(',', start);
+      const auto value =
+          DoubleField(numbers.substr(start, comma == numbers.npos ? numbers.npos : comma - start));
+      if (!value || index > kRankingFeatureCount) return std::nullopt;
+      if (index < kRankingFeatureCount) {
+        row.features[index] = *value;
+      } else {
+        row.base_score = *value;
+      }
+      if (comma == numbers.npos) break;
+      start = comma + 1;
+    }
+    if (index != kRankingFeatureCount) return std::nullopt;
+    group.rows.push_back(std::move(row));
+  }
+  if (group.rows.empty()) return std::nullopt;
+  return std::optional<RankingGroup>(std::move(group));
+}
+
 }  // namespace
 
 std::string ToUtf8(std::wstring_view text) {
@@ -325,6 +413,8 @@ std::string EncodeEvent(const Event& event) {
     if (i != 0) out.push_back(kCandidateSeparator);
     AppendEscaped(ToUtf8(Clip(event.candidates[i], kMaximumCandidateLength)), &out);
   }
+  out.push_back('\t');
+  out += EncodeRanking(event.ranking);
   return out;
 }
 
@@ -337,7 +427,8 @@ std::optional<Event> DecodeEvent(std::string_view line) {
     start = tab + 1;
     if (fields.size() > kFieldCount) return std::nullopt;
   }
-  if (fields.size() != kFieldCount || fields[0] != kMagic) return std::nullopt;
+  const bool v1 = fields.size() == kFieldCountV1 && fields[0] == kMagicV1;
+  if (!v1 && (fields.size() != kFieldCount || fields[0] != kMagic)) return std::nullopt;
 
   Event event;
   const auto time = IntegerField<std::int64_t>(fields[1]);
@@ -393,6 +484,11 @@ std::optional<Event> DecodeEvent(std::string_view line) {
       if (separator == std::string_view::npos) break;
       start = separator + 1;
     }
+  }
+  if (!v1) {
+    auto ranking = DecodeRanking(fields[20]);
+    if (!ranking) return std::nullopt;
+    event.ranking = std::move(*ranking);
   }
   return event;
 }

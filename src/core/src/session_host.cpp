@@ -11,6 +11,25 @@ namespace ziliu::core {
 
 namespace {
 
+std::uint64_t SteadyMilliseconds() {
+  return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                        std::chrono::steady_clock::now().time_since_epoch())
+                                        .count());
+}
+
+// The last group that contains the chosen text: with a context, Cassotis
+// scores the plain view first and decides on the context view afterwards.
+std::optional<RankingGroup> PickRankingGroup(std::vector<RankingGroup>& groups,
+                                             std::wstring_view chosen) {
+  if (chosen.empty()) return std::nullopt;
+  for (auto it = groups.rbegin(); it != groups.rend(); ++it) {
+    for (const auto& row : it->rows) {
+      if (row.text == chosen) return std::move(*it);
+    }
+  }
+  return std::nullopt;
+}
+
 std::uint32_t ClampToU32(std::uint64_t value) {
   return static_cast<std::uint32_t>(
       std::min<std::uint64_t>(value, std::numeric_limits<std::uint32_t>::max()));
@@ -23,11 +42,17 @@ SessionHost::SessionHost(EngineFactory engine_factory)
 
 void SessionHost::SetUsageObserver(UsageObserver observer, MonotonicClock clock) {
   usage_observer_ = std::move(observer);
-  clock_ = clock ? std::move(clock) : MonotonicClock([] {
-    return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
-                                          std::chrono::steady_clock::now().time_since_epoch())
-                                          .count());
-  });
+  clock_ = clock ? std::move(clock) : MonotonicClock(SteadyMilliseconds);
+}
+
+void SessionHost::SetHasInput(Session& session, bool has_input) noexcept {
+  if (session.has_input == has_input) return;
+  session.has_input = has_input;
+  if (has_input) {
+    composing_sessions_.fetch_add(1);
+  } else {
+    composing_sessions_.fetch_sub(1);
+  }
 }
 
 void SessionHost::TrackKey(Session& session, wchar_t key) {
@@ -47,7 +72,8 @@ void SessionHost::TrackKey(Session& session, wchar_t key) {
 
 void SessionHost::Emit(std::uint64_t session_id, Session& session, usage::EventKind kind,
                        const CompositionSnapshot& before, std::uint32_t index,
-                       std::wstring chosen, std::wstring commit, bool partial) {
+                       std::wstring chosen, std::wstring commit, bool partial,
+                       std::optional<RankingGroup> ranking) {
   usage::Event event;
   event.session = session_id;
   event.composition = session.composition;
@@ -70,6 +96,7 @@ void SessionHost::Emit(std::uint64_t session_id, Session& session, usage::EventK
   for (std::size_t i = 0; i < count; ++i) {
     event.candidates.push_back(before.candidates[i].text);
   }
+  event.ranking = std::move(ranking);
   usage_observer_(std::move(event));
 }
 
@@ -89,6 +116,7 @@ std::uint64_t SessionHost::CreateSession(bool restricted) {
 }
 
 ipc::Response SessionHost::Handle(const ipc::Request& request) {
+  last_request_ms_.store(SteadyMilliseconds());
   ipc::Response response;
   response.request_id = request.request_id;
   response.session_id = request.session_id;
@@ -121,6 +149,7 @@ ipc::Response SessionHost::Handle(const ipc::Request& request) {
   Session& session = found->second;
   Engine& engine = *session.engine;
   if (request.command != ipc::Command::kCloseSession && !engine.Healthy()) {
+    SetHasInput(session, false);
     sessions_.erase(found);
     response.status = ipc::Status::kSessionNotFound;
     return response;
@@ -144,6 +173,7 @@ ipc::Response SessionHost::Handle(const ipc::Request& request) {
     std::uint32_t index = 0;
     std::wstring chosen;
     std::wstring commit;
+    std::optional<RankingGroup> ranking;
   };
   std::optional<PendingSelection> pending_selection;
   const auto advance_revisions = [&session](bool input_changed) {
@@ -154,6 +184,7 @@ ipc::Response SessionHost::Handle(const ipc::Request& request) {
 
   switch (request.command) {
     case ipc::Command::kCloseSession:
+      SetHasInput(session, false);
       sessions_.erase(found);
       return response;
     case ipc::Command::kReset:
@@ -249,14 +280,20 @@ ipc::Response SessionHost::Handle(const ipc::Request& request) {
     case ipc::Command::kSelectCandidate: {
       advance_revisions(true);
       std::optional<CompositionSnapshot> before;
-      if (tracking && session.composing) before = engine.Snapshot();
+      std::vector<RankingGroup> groups;
+      if (tracking && session.composing) {
+        before = engine.Snapshot();
+        groups = engine.LastRankingGroups();
+      }
       auto selection = engine.Select(request.value);
       if (before.has_value() && selection.consumed) {
         std::wstring chosen = request.value < before->candidates.size()
                                   ? before->candidates[request.value].text
                                   : std::wstring();
+        auto ranking = PickRankingGroup(groups, chosen);
         pending_selection = PendingSelection{std::move(*before), request.value,
-                                             std::move(chosen), selection.commit};
+                                             std::move(chosen), selection.commit,
+                                             std::move(ranking)};
       }
       response.consumed = selection.consumed;
       response.commit = std::move(selection.commit);
@@ -281,12 +318,14 @@ ipc::Response SessionHost::Handle(const ipc::Request& request) {
   auto versioned = engine.SnapshotWithDictionaryEpoch();
   response.snapshot = std::move(versioned.snapshot);
   response.dictionary_epoch = versioned.dictionary_epoch;
+  SetHasInput(session, !response.snapshot.empty());
   if (tracking) {
     const bool continues = !response.snapshot.empty();
     if (pending_selection.has_value()) {
       Emit(request.session_id, session, usage::EventKind::kSelect, pending_selection->before,
            pending_selection->index, std::move(pending_selection->chosen),
-           std::move(pending_selection->commit), continues);
+           std::move(pending_selection->commit), continues,
+           std::move(pending_selection->ranking));
       session.page = 0;
     }
     if (!continues) session.composing = false;
