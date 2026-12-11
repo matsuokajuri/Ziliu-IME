@@ -38,6 +38,13 @@ ZiliuSettings.exe ── 配置文件/受版本控制的 Broker API
 - IPC 采用带版本号的本机命名管道，ACL 限制为当前用户 SID。
 - librime 通过首方动态适配层加载；开发机缺少经过校验的运行时时退回确定性 Stub。
 
+### 言泉原生后端（开发中）
+
+开启 `ZILIU_ENABLE_CASSOTIS` 时，实验 Broker 通过子进程独占的输入输出管道接入
+`ZiliuCassotisHost.exe`，不启动言泉官方托盘或输入法进程。主机进程内的字流 TSF
+和候选窗接口不变，完整候选次序由言泉产生。目标后端不需要 WSL；本机 WSL 仅用于
+运行未修改的上游参考版。接入边界与验收范围见 [言泉接入](CASSOTIS.md)。
+
 ### ZiliuSettings.exe
 
 - 纯原生 Win32 + Direct2D/DirectWrite。

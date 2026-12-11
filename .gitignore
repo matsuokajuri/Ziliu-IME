@@ -34,3 +34,6 @@
 .codegraph/cache/
 .codegraph/logs/
 .codegraph/*.lock
+
+# Historical local experiments, verification evidence and recovery copies.
+/.local-recovery/

@@ -8,6 +8,9 @@
 已完成限定范围的隔离 VM 功能验收，详见 [Alpha 发布说明](docs/ALPHA-RELEASE.md)；
 并未验证所有应用、皮肤或自定义 SSF 的逐像素一致性。
 
+言泉 2.8.0 的原生 Windows 后端正在接入。开发分支的构建开关与运行时验证状态见
+[言泉接入](docs/CASSOTIS.md)；默认构建仍使用 Rime。
+
 ## 技术栈
 
 - C++23 与 MSVC

@@ -43,6 +43,24 @@ scripts\compile-check.cmd
 - 新增模块必须说明线程模型、失败策略和性能预算。
 - 核心算法尽量放入 `ziliu_core`，以便脱离 TSF 做确定性测试。
 
+## 言泉实验构建
+
+默认构建仍可验证 Rime，不需要下载言泉。原生 Windows 实验构建应使用独立的构建
+目录，且必须先准备完整、经校验的运行时，不从系统输入法安装目录借用文件：
+
+```powershell
+$nativeOut = Join-Path $PWD '.cache/cassotis/windows-host-local'
+pwsh -NoProfile -File scripts/build-cassotis-windows.ps1 -OutputDirectory $nativeOut
+cmake -S . -B build/windows-cassotis -G "Visual Studio 18 2026" -A x64 `
+  -DZILIU_ENABLE_CASSOTIS=ON "-DZILIU_CASSOTIS_RUNTIME_DIR=$nativeOut/stage"
+cmake --build build/windows-cassotis --config Release --parallel 2
+```
+
+默认读取 `.cache/cassotis/windows-runtime/`，可用 `ZILIU_CASSOTIS_RUNTIME_DIR`
+指定另一处已验证的项目本地运行时。运行时构建输出目录必须是新的，重试时换一个名字。
+构建不会安装或注册输入法；旧版 Alpha 打包
+流程只针对 Rime，不能用来发布言泉测试构建。见 [言泉接入](CASSOTIS.md)。
+
 ## TSF 注册
 
 `ZiliuRegister` 只用于开发。它按当前用户注册 COM DLL 与 TSF profile，不会把字流设置成

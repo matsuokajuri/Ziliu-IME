@@ -1,4 +1,8 @@
+#ifdef ZILIU_ENABLE_CASSOTIS
+#include "cassotis_engine.h"
+#else
 #include "ziliu/broker/rime_engine.h"
+#endif
 #include "ziliu/core/settings.h"
 #include "ziliu/core/theme_catalog.h"
 #include "ziliu/ipc/pipe_server.h"
@@ -14,6 +18,7 @@
 #include <fstream>
 #include <optional>
 #include <string>
+#include <utility>
 #include <string_view>
 #include <vector>
 
@@ -188,6 +193,31 @@ bool RunMenuActionForClient(std::uint32_t action) {
   return false;
 }
 
+#ifdef ZILIU_ENABLE_CASSOTIS
+ziliu::core::SessionHost::EngineFactory BrokerEngineFactory() {
+  std::array<wchar_t, 32768> executable{};
+  const DWORD length = GetModuleFileNameW(nullptr, executable.data(),
+                                          static_cast<DWORD>(executable.size()));
+  if (length == 0 || length >= executable.size()) {
+    return {};
+  }
+  const auto settings_path = SettingsFilePath();
+  if (!settings_path.has_value()) {
+    return {};
+  }
+  const auto runtime = std::filesystem::path(executable.data()).parent_path() / L"cassotis";
+  const auto user_database = settings_path->parent_path() / L"Cassotis" / L"user.db";
+  return ziliu::cassotis::CreateEngineFactory(runtime / L"ZiliuCassotisHost.exe",
+                                             runtime / L"dict_sc.db", runtime / L"dict_tc.db",
+                                             user_database);
+}
+#else
+ziliu::core::SessionHost::EngineFactory BrokerEngineFactory() {
+  ziliu::broker::WarmUpEngineRuntime();
+  return ziliu::broker::CreateEngine;
+}
+#endif
+
 int RunBroker() {
   HANDLE mutex = CreateMutexW(nullptr, TRUE, kBrokerMutexName);
   if (mutex == nullptr) {
@@ -198,8 +228,12 @@ int RunBroker() {
     return 0;
   }
 
-  ziliu::broker::WarmUpEngineRuntime();
-  ziliu::ipc::PipeServer server(ziliu::ipc::kBrokerPipeName, ziliu::broker::CreateEngine,
+  auto engine_factory = BrokerEngineFactory();
+  if (!engine_factory) {
+    CloseHandle(mutex);
+    return 1;
+  }
+  ziliu::ipc::PipeServer server(ziliu::ipc::kBrokerPipeName, std::move(engine_factory),
                                ReadSettingsForClient, ReadActiveThemeResource,
                                OpenQuickMenuForClient, RunMenuActionForClient);
   const int result = server.Run();
