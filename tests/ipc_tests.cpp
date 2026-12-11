@@ -6,6 +6,8 @@
 
 #include <windows.h>
 
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <atomic>
 #include <cstdlib>
@@ -72,6 +74,44 @@ void Expect(bool condition, std::string_view message) {
   }
 }
 
+std::optional<ziliu::core::ipc::Response> ExchangeVersion(
+    const std::wstring& pipe_name, const ziliu::core::ipc::Request& request,
+    std::uint16_t version) {
+  std::vector<std::byte> request_bytes;
+  if (!ziliu::core::ipc::EncodeRequest(request, version, &request_bytes) ||
+      !WaitNamedPipeW(pipe_name.c_str(), 1000)) {
+    return std::nullopt;
+  }
+  HANDLE pipe = CreateFileW(pipe_name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
+                            OPEN_EXISTING, 0, nullptr);
+  if (pipe == INVALID_HANDLE_VALUE) {
+    return std::nullopt;
+  }
+  DWORD mode = PIPE_READMODE_MESSAGE;
+  if (!SetNamedPipeHandleState(pipe, &mode, nullptr, nullptr)) {
+    CloseHandle(pipe);
+    return std::nullopt;
+  }
+  std::vector<std::byte> response_bytes(ziliu::core::ipc::kMaximumMessageBytes);
+  DWORD response_size = 0;
+  const BOOL exchanged = TransactNamedPipe(
+      pipe, request_bytes.data(), static_cast<DWORD>(request_bytes.size()), response_bytes.data(),
+      static_cast<DWORD>(response_bytes.size()), &response_size, nullptr);
+  CloseHandle(pipe);
+  if (!exchanged) {
+    return std::nullopt;
+  }
+  ziliu::core::ipc::Response response;
+  std::uint16_t response_version = 0;
+  if (!ziliu::core::ipc::DecodeResponse(
+          std::span<const std::byte>(response_bytes.data(), response_size), &response,
+          &response_version) ||
+      response.request_id != request.request_id || response_version != version) {
+    return std::nullopt;
+  }
+  return response;
+}
+
 }  // namespace
 
 int main() {
@@ -88,6 +128,8 @@ int main() {
   expected_pager_response.snapshot.candidates = {{L"是", L"shi", 1.0}};
   expected_pager_response.snapshot.has_previous_page = true;
   expected_pager_response.snapshot.has_next_page = true;
+  expected_pager_response.input_revision = 12;
+  expected_pager_response.candidate_revision = 19;
   std::vector<std::byte> encoded_pager_response;
   Expect(ziliu::core::ipc::EncodeResponse(expected_pager_response, &encoded_pager_response),
          "pager availability should encode into an IPC response");
@@ -95,8 +137,155 @@ int main() {
   Expect(ziliu::core::ipc::DecodeResponse(encoded_pager_response, &decoded_pager_response),
          "pager availability should decode from an IPC response");
   Expect(decoded_pager_response.snapshot.has_previous_page &&
-             decoded_pager_response.snapshot.has_next_page,
-         "both pager availability flags should survive the IPC round trip");
+             decoded_pager_response.snapshot.has_next_page &&
+             decoded_pager_response.input_revision == 12 &&
+             decoded_pager_response.candidate_revision == 19,
+         "pager flags and v9 revisions should survive the IPC round trip");
+  Response v10_response = expected_pager_response;
+  v10_response.broker_instance = {0x1122334455667788ULL, 0x99AABBCCDDEEFF00ULL};
+  std::vector<std::byte> v10_wire;
+  Expect(ziliu::core::ipc::EncodeResponse(v10_response, 10, &v10_wire),
+         "a v10 response should encode its broker instance tail");
+  Response v10_decoded;
+  Expect(ziliu::core::ipc::DecodeResponse(v10_wire, &v10_decoded) &&
+             v10_decoded.broker_instance == v10_response.broker_instance,
+         "both broker instance halves should survive v10 round trip");
+  auto truncated_v10_wire = v10_wire;
+  truncated_v10_wire.pop_back();
+  Response unchanged_v10_response;
+  unchanged_v10_response.request_id = 991;
+  unchanged_v10_response.broker_instance = {17, 23};
+  std::uint16_t unchanged_v10_version = 71;
+  Expect(!ziliu::core::ipc::DecodeResponse(truncated_v10_wire, &unchanged_v10_response,
+                                           &unchanged_v10_version) &&
+             unchanged_v10_response.request_id == 991 &&
+             unchanged_v10_response.broker_instance == ziliu::core::BrokerInstanceId{17, 23} &&
+             unchanged_v10_version == 71,
+         "truncated v10 instance tail should fail without modifying outputs");
+  auto missing_v10_tail_wire = v10_wire;
+  missing_v10_tail_wire.resize(missing_v10_tail_wire.size() - 16);
+  Expect(!ziliu::core::ipc::DecodeResponse(missing_v10_tail_wire, &unchanged_v10_response),
+         "a full missing v10 instance tail should be rejected");
+  auto trailing_v10_wire = v10_wire;
+  trailing_v10_wire.push_back(std::byte{0});
+  Expect(!ziliu::core::ipc::DecodeResponse(trailing_v10_wire, &unchanged_v10_response),
+         "trailing bytes after v10 instance tail should be rejected");
+  for (const auto instance : {ziliu::core::BrokerInstanceId{1, 0},
+                               ziliu::core::BrokerInstanceId{0, 1}}) {
+    v10_response.broker_instance = instance;
+    Expect(ziliu::core::ipc::EncodeResponse(v10_response, 10, &v10_wire) &&
+               ziliu::core::ipc::DecodeResponse(v10_wire, &v10_decoded) &&
+               v10_decoded.broker_instance == instance,
+           "either single nonzero v10 instance half is valid");
+  }
+  Response unavailable_revisions;
+  std::vector<std::byte> unavailable_wire;
+  Expect(ziliu::core::ipc::EncodeResponse(unavailable_revisions, &unavailable_wire),
+         "a v9 response with both revisions unavailable should encode");
+  Response unavailable_decoded;
+  Expect(ziliu::core::ipc::DecodeResponse(unavailable_wire, &unavailable_decoded) &&
+             unavailable_decoded.input_revision == 0 &&
+             unavailable_decoded.candidate_revision == 0,
+         "a v9 response with both revisions unavailable should decode");
+
+  Response legacy_identity_source = expected_pager_response;
+  legacy_identity_source.broker_instance = {0x1122334455667788ULL, 0x99AABBCCDDEEFF00ULL};
+  legacy_identity_source.dictionary_epoch = 97;
+  for (std::uint16_t version = 4; version <= 9; ++version) {
+    std::vector<std::byte> old_wire;
+    Expect(ziliu::core::ipc::EncodeResponse(legacy_identity_source, version, &old_wire),
+           "legacy response should retain its original wire layout");
+    Response old_decoded;
+    std::uint16_t old_version = 0;
+    Expect(ziliu::core::ipc::DecodeResponse(old_wire, &old_decoded, &old_version) &&
+               old_version == version &&
+               (version == 9 ? old_decoded.input_revision == expected_pager_response.input_revision &&
+                                   old_decoded.candidate_revision ==
+                                       expected_pager_response.candidate_revision
+                             : old_decoded.input_revision == 0 &&
+                                   old_decoded.candidate_revision == 0) &&
+               !old_decoded.broker_instance.valid() && old_decoded.dictionary_epoch == 0,
+           "v4-v9 responses should preserve revision compatibility and omit instance identity");
+  }
+
+  Request state_query{42, 17, Command::kGetSessionState, 0};
+  std::vector<std::byte> state_query_wire;
+  Expect(ziliu::core::ipc::EncodeRequest(state_query, &state_query_wire),
+         "session metadata query should encode in protocol v12");
+  Request decoded_state_query;
+  Expect(ziliu::core::ipc::DecodeRequest(state_query_wire, &decoded_state_query) &&
+             decoded_state_query.command == Command::kGetSessionState,
+         "session metadata query should round-trip in protocol v12");
+  for (std::uint16_t version = 4; version <= 11; ++version) {
+    std::vector<std::byte> old_ping;
+    Request decoded_ping;
+    Expect(ziliu::core::ipc::EncodeRequest(Request{41, 0, Command::kPing, 0}, version, &old_ping) &&
+               ziliu::core::ipc::DecodeRequest(old_ping, &decoded_ping) &&
+               decoded_ping.command == Command::kPing,
+           "ordinary requests must remain compatible with every v4-v11 peer");
+    Expect(!ziliu::core::ipc::EncodeRequest(state_query, version, &old_ping),
+           "session metadata query must not encode for a pre-v12 peer");
+    auto forged_query = state_query_wire;
+    forged_query[4] = static_cast<std::byte>(version & 0xFFU);
+    forged_query[5] = static_cast<std::byte>((version >> 8U) & 0xFFU);
+    Expect(!ziliu::core::ipc::DecodeRequest(forged_query, &decoded_state_query),
+           "forged pre-v12 metadata query must be rejected by the decoder");
+  }
+
+  for (const std::uint64_t epoch : {std::uint64_t{0}, std::uint64_t{97}, UINT64_MAX}) {
+    Response current = legacy_identity_source;
+    current.dictionary_epoch = epoch;
+    std::vector<std::byte> wire;
+    Response decoded;
+    std::uint16_t version = 0;
+    Expect(ziliu::core::ipc::EncodeResponse(current, 11, &wire) &&
+               ziliu::core::ipc::DecodeResponse(wire, &decoded, &version) && version == 11 &&
+               decoded.dictionary_epoch == epoch && decoded.broker_instance == current.broker_instance,
+           "v11 preserves unavailable and nonzero dictionary generations without reinterpretation");
+    for (std::size_t missing = 1; missing <= sizeof(std::uint64_t); ++missing) {
+      auto truncated = wire;
+      truncated.resize(truncated.size() - missing);
+      decoded.dictionary_epoch = 73;
+      version = 79;
+      Expect(!ziliu::core::ipc::DecodeResponse(truncated, &decoded, &version) &&
+                 decoded.dictionary_epoch == 73 && version == 79,
+             "every v11 tail truncation must fail without publishing partial output");
+    }
+    wire.push_back(std::byte{0});
+    Expect(!ziliu::core::ipc::DecodeResponse(wire, &decoded), "v11 trailing data must fail");
+    Expect(ziliu::core::ipc::EncodeResponse(current, 10, &wire) &&
+               ziliu::core::ipc::DecodeResponse(wire, &decoded, &version) && version == 10 &&
+               decoded.dictionary_epoch == 0 && decoded.broker_instance == current.broker_instance,
+           "v10 preserves instance but cannot supply a dictionary epoch");
+  }
+
+  Response partial_pair = expected_pager_response;
+  partial_pair.candidate_revision = 0;
+  std::vector<std::byte> malformed_revision_wire;
+  Expect(!ziliu::core::ipc::EncodeResponse(partial_pair, 9, &malformed_revision_wire),
+         "protocol v9 must reject a partial revision pair on encode");
+  Expect(ziliu::core::ipc::EncodeResponse(expected_pager_response, 9, &malformed_revision_wire),
+         "valid v9 response should encode for malformed-wire checks");
+  Response unchanged_response;
+  unchanged_response.request_id = 999;
+  unchanged_response.input_revision = 31;
+  unchanged_response.candidate_revision = 32;
+  auto malformed_pair_wire = malformed_revision_wire;
+  std::fill(malformed_pair_wire.end() - 8, malformed_pair_wire.end(), std::byte{0});
+  std::uint16_t unchanged_version = 77;
+  Expect(!ziliu::core::ipc::DecodeResponse(malformed_pair_wire, &unchanged_response,
+                                           &unchanged_version) &&
+             unchanged_response.request_id == 999 && unchanged_response.input_revision == 31 &&
+             unchanged_response.candidate_revision == 32 && unchanged_version == 77,
+         "partial revision pair should fail without changing output parameters");
+  auto truncated_v9_wire = malformed_revision_wire;
+  truncated_v9_wire.pop_back();
+  Expect(!ziliu::core::ipc::DecodeResponse(truncated_v9_wire, &unchanged_response),
+         "truncated v9 revision pair must be rejected");
+  auto trailing_v9_wire = malformed_revision_wire;
+  trailing_v9_wire.push_back(std::byte{0});
+  Expect(!ziliu::core::ipc::DecodeResponse(trailing_v9_wire, &unchanged_response),
+         "trailing bytes after v9 revisions must be rejected");
 
   Request legacy_request{41, 0, Command::kPing, 0};
   std::vector<std::byte> encoded_legacy_request;
@@ -198,12 +387,40 @@ int main() {
   Expect(response.has_value(), "create session should receive a response");
   Expect(response->status == Status::kOk && response->session_id != 0,
          "create session should return an id");
+  Expect(response->broker_instance.valid(), "current pipe should publish a valid broker instance");
+  Expect(response->dictionary_epoch == 0,
+         "unversioned engine must cross the real pipe with unavailable dictionary metadata");
+  const auto broker_instance = response->broker_instance;
+  Expect(response->input_revision == 1 && response->candidate_revision == 1,
+         "v9 pipe should carry actual initial engine revisions");
   const std::uint64_t session_id = response->session_id;
+  response = client.Exchange(Request{request_id++, session_id, Command::kGetSessionState, 0});
+  Expect(response.has_value() && response->status == Status::kOk &&
+             response->input_revision == 1 && response->candidate_revision == 1 &&
+             response->dictionary_epoch == 0 && response->snapshot.empty() &&
+             !response->consumed && response->commit.empty() &&
+             response->broker_instance == broker_instance,
+         "real pipe metadata query should return only live scalar state and broker identity");
+
+  const auto legacy_pipe_create = ExchangeVersion(
+      pipe_name, Request{request_id++, 0, Command::kCreateSession, 0}, 8);
+  Expect(legacy_pipe_create.has_value() && legacy_pipe_create->status == Status::kOk &&
+             legacy_pipe_create->input_revision == 0 &&
+             legacy_pipe_create->candidate_revision == 0 &&
+             !legacy_pipe_create->broker_instance.valid(),
+         "a real v8 pipe exchange should preserve legacy framing and omit v10 identity");
+  response = client.Exchange(
+      Request{request_id++, legacy_pipe_create->session_id, Command::kCloseSession, 0});
+  Expect(response.has_value() && response->status == Status::kOk,
+         "v9 client should close the session created by a v8 pipe request");
+  Expect(response->broker_instance == broker_instance,
+         "close response should carry the stable broker instance");
 
   response = client.Exchange(Request{request_id++, 0, Command::kGetSettings, 0});
   Expect(response.has_value() && response->status == Status::kOk &&
              response->session_id == 0 && response->commit.empty() &&
-             ziliu::core::ParseSettings(response->settings_text) == preferences,
+             ziliu::core::ParseSettings(response->settings_text) == preferences &&
+             response->broker_instance == broker_instance,
          "authenticated settings should preserve candidate appearance preferences");
   settings_state = 1;
   response = client.Exchange(Request{request_id++, 0, Command::kGetSettings, 0});
@@ -323,6 +540,7 @@ int main() {
   Expect(!ziliu::core::ipc::DecodeRequest(settings_bytes, &downgraded_restricted),
          "the current parser must reject a forged v6 restricted-create request");
 
+  std::uint64_t expected_input_revision = 1;
   for (const wchar_t letter : std::wstring_view(L"ziliu")) {
     response = client.Exchange(
         Request{request_id++, session_id, Command::kInputLetter,
@@ -331,19 +549,41 @@ int main() {
     Expect(response->status == Status::kOk, "letter request should keep the session");
     Expect(response->session_id == session_id, "letter response should match the session");
     Expect(response->consumed, "letters should be consumed");
+    Expect(response->dictionary_epoch == 0,
+           "successful input must not fabricate a dictionary generation in transport");
+    ++expected_input_revision;
+    Expect(response->input_revision == expected_input_revision &&
+               response->candidate_revision == expected_input_revision,
+           "v9 pipe should carry the producer's evolving revisions, not request ids");
+    Expect(response->broker_instance == broker_instance,
+           "every input response should retain the current broker instance");
   }
   Expect(response->snapshot.preedit == L"ziliu", "preedit should cross the pipe");
   Expect(!response->snapshot.candidates.empty() &&
              response->snapshot.candidates.front().text == L"字流",
          "UTF-8 candidates should cross the pipe");
+  response = client.Exchange(Request{request_id++, session_id, Command::kGetSessionState, 0});
+  Expect(response.has_value() && response->status == Status::kOk &&
+             response->input_revision == expected_input_revision &&
+             response->candidate_revision == expected_input_revision &&
+             response->snapshot.empty() && response->broker_instance == broker_instance,
+         "real pipe metadata query should reflect current revisions without composition payload");
 
   response = client.Exchange(Request{request_id++, session_id, Command::kSelectCandidate, 0});
   Expect(response.has_value() && response->commit == L"字流", "selection should commit 字流");
   Expect(response->snapshot.empty(), "commit should clear the composition");
+  Expect(response->input_revision == expected_input_revision + 1 &&
+             response->candidate_revision == expected_input_revision + 1,
+         "selection should transport advanced revisions with the cleared composition");
 
   response = client.Exchange(Request{request_id++, session_id, Command::kCloseSession, 0});
   Expect(response.has_value() && response->status == Status::kOk,
          "close session should succeed");
+  Expect(response->broker_instance == broker_instance,
+         "session close should carry the same broker instance");
+  response = client.Exchange(Request{request_id++, session_id, Command::kGetSessionState, 0});
+  Expect(response.has_value() && response->status == Status::kSessionNotFound,
+         "real pipe metadata query should fail normally after session close");
 
   // An anonymous SQOS client must not gain access through the AppContainer ACE.
   Expect(WaitNamedPipeW(pipe_name.c_str(), 1000) != FALSE, "pipe should be available");
@@ -366,11 +606,106 @@ int main() {
   Expect(settings_reads.load() == reads_before_anonymous,
          "anonymous client must not invoke the settings provider");
   response = client.Exchange(Request{request_id++, 0, Command::kPing, 0});
-  Expect(response.has_value() && response->status == Status::kOk,
+  Expect(response.has_value() && response->status == Status::kOk &&
+             response->broker_instance == broker_instance,
          "authorized client should still work after rejecting anonymous client");
+
+  Expect(WaitNamedPipeW(pipe_name.c_str(), 1000) != FALSE,
+         "pipe should be available for malformed-request check");
+  HANDLE malformed_pipe = CreateFileW(pipe_name.c_str(), GENERIC_READ | GENERIC_WRITE, 0,
+                                      nullptr, OPEN_EXISTING, 0, nullptr);
+  Expect(malformed_pipe != INVALID_HANDLE_VALUE, "malformed-request client should connect");
+  mode = PIPE_READMODE_MESSAGE;
+  Expect(SetNamedPipeHandleState(malformed_pipe, &mode, nullptr, nullptr) != FALSE,
+         "malformed-request client should use message mode");
+  std::array<std::byte, 1> malformed_request{std::byte{0}};
+  std::array<std::byte, 256> malformed_reply{};
+  DWORD malformed_reply_size = 0;
+  const BOOL malformed_result = TransactNamedPipe(
+      malformed_pipe, malformed_request.data(),
+      static_cast<DWORD>(malformed_request.size()), malformed_reply.data(),
+      static_cast<DWORD>(malformed_reply.size()), &malformed_reply_size, nullptr);
+  CloseHandle(malformed_pipe);
+  Response malformed_response;
+  Expect(malformed_result != FALSE &&
+             ziliu::core::ipc::DecodeResponse(
+                 std::span<const std::byte>(malformed_reply.data(), malformed_reply_size),
+                 &malformed_response) &&
+             malformed_response.status == Status::kInvalidRequest &&
+             !malformed_response.broker_instance.valid(),
+         "malformed requests must not expose the broker instance");
 
   server.Stop();
   server_thread.join();
+
+  const std::wstring restarted_pipe_name = pipe_name + L".Restart";
+  ziliu::ipc::PipeServer restarted_server(restarted_pipe_name, CreateDelayedEngine);
+  std::jthread restarted_thread(
+      [&restarted_server] { Expect(restarted_server.Run() == 0, "restarted server should stop cleanly"); });
+  ziliu::ipc::PipeClient restarted_client(restarted_pipe_name);
+  request_id = 1;
+  response.reset();
+  for (int attempt = 0; attempt < 100 && !response.has_value(); ++attempt) {
+    response = restarted_client.Exchange(Request{request_id, 0, Command::kCreateSession, 0});
+    if (!response.has_value()) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+  }
+  Expect(response.has_value() && response->status == Status::kOk && response->session_id == session_id,
+         "a new SessionHost should recreate the same numeric session id");
+  const auto restarted_instance = response->broker_instance;
+  Expect(restarted_instance.valid() && restarted_instance != broker_instance,
+         "a newly constructed default server should have a distinct valid instance id");
+  const auto restarted_session_id = response->session_id;
+  response = restarted_client.Exchange(Request{request_id++, 0, Command::kPing, 0});
+  Expect(response.has_value() && response->broker_instance == restarted_instance,
+         "restarted server ping should carry its stable lifetime id");
+  response = restarted_client.Exchange(
+      Request{request_id++, restarted_session_id, Command::kInputLetter, L'a'});
+  Expect(response.has_value() && response->status == Status::kOk &&
+             response->broker_instance == restarted_instance,
+         "restarted server should carry its lifetime id on ordinary input");
+  response = restarted_client.Exchange(
+      Request{request_id++, restarted_session_id, Command::kCloseSession, 0});
+  Expect(response.has_value() && response->status == Status::kOk &&
+             response->broker_instance == restarted_instance,
+         "restarted server should carry its lifetime id on session close");
+  restarted_server.Stop();
+  restarted_thread.join();
+
+  const std::wstring unavailable_pipe_name = pipe_name + L".Unavailable";
+  ziliu::ipc::PipeServer unavailable_server(unavailable_pipe_name,
+                                             ziliu::core::CreateStubEngineForSession, {}, {}, {}, {},
+                                             [] { return ziliu::core::BrokerInstanceId{}; });
+  std::jthread unavailable_thread([&unavailable_server] {
+    Expect(unavailable_server.Run() == 0, "unavailable-id server should stop cleanly");
+  });
+  ziliu::ipc::PipeClient unavailable_client(unavailable_pipe_name);
+  request_id = 1;
+  response.reset();
+  for (int attempt = 0; attempt < 100 && !response.has_value(); ++attempt) {
+    response = unavailable_client.Exchange(Request{request_id, 0, Command::kCreateSession, 0});
+    if (!response.has_value()) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+  }
+  Expect(response.has_value() && response->status == Status::kOk &&
+             !response->broker_instance.valid() && response->dictionary_epoch == 1,
+         "failed instance-id provider should leave identity unavailable");
+  const auto unavailable_session_id = response->session_id;
+  response = unavailable_client.Exchange(
+      Request{request_id + 1, unavailable_session_id, Command::kInputLetter, L'a'});
+  Expect(response.has_value() && response->status == Status::kOk &&
+             !response->broker_instance.valid() && response->consumed && response->dictionary_epoch == 1,
+         "ordinary input should continue when instance-id generation is unavailable");
+  const auto v10_create = ExchangeVersion(unavailable_pipe_name,
+      Request{request_id + 2, 0, Command::kCreateSession, 0}, 10);
+  Expect(v10_create.has_value() && v10_create->status == Status::kOk &&
+             v10_create->dictionary_epoch == 0,
+         "real v10 exchange must omit even a known immutable dictionary generation");
+  unavailable_server.Stop();
+  unavailable_thread.join();
+
   std::cout << "ziliu_ipc_tests: OK\n";
   return EXIT_SUCCESS;
 }

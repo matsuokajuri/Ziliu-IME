@@ -251,6 +251,7 @@ bool IsKnownCommand(Command command) {
     case Command::kGetThemeResource:
     case Command::kOpenQuickMenu:
     case Command::kRunMenuAction:
+    case Command::kGetSessionState:
       return true;
   }
   return false;
@@ -289,6 +290,7 @@ bool EncodeRequest(const Request& request, std::uint16_t protocol_version,
       (request.command == Command::kGetThemeResource && protocol_version < 8) ||
       (request.command == Command::kOpenQuickMenu && protocol_version < 8) ||
       (request.command == Command::kRunMenuAction && protocol_version < 8) ||
+      (request.command == Command::kGetSessionState && protocol_version < 12) ||
       (request.command == Command::kCreateSession && request.value != 0 &&
        protocol_version < 7) ||
       (protocol_version < 8 && (!request.theme_id.empty() || !request.resource.empty() ||
@@ -350,6 +352,7 @@ bool DecodeRequest(std::span<const std::byte> bytes, Request* request,
       (decoded.command == Command::kGetThemeResource && version < 8) ||
       (decoded.command == Command::kOpenQuickMenu && version < 8) ||
       (decoded.command == Command::kRunMenuAction && version < 8) ||
+      (decoded.command == Command::kGetSessionState && version < 12) ||
       (decoded.command == Command::kCreateSession && decoded.value != 0 && version < 7)) {
     return false;
   }
@@ -400,6 +403,20 @@ bool EncodeResponse(const Response& response, std::uint16_t protocol_version,
   }
   if (protocol_version >= 8 && !writer.Bytes(response.theme_chunk)) {
     return false;
+  }
+  if (protocol_version >= 9) {
+    if ((response.input_revision == 0) != (response.candidate_revision == 0)) {
+      return false;
+    }
+    writer.Integer(response.input_revision);
+    writer.Integer(response.candidate_revision);
+  }
+  if (protocol_version >= 10) {
+    writer.Integer(response.broker_instance.high);
+    writer.Integer(response.broker_instance.low);
+  }
+  if (protocol_version >= 11) {
+    writer.Integer(response.dictionary_epoch);
   }
   *bytes = std::move(writer).Take();
   return bytes->size() <= kMaximumMessageBytes;
@@ -460,7 +477,16 @@ bool DecodeResponse(std::span<const std::byte> bytes, Response* response,
     decoded.snapshot.candidates.push_back(std::move(candidate));
   }
   if ((version >= 6 && !reader.Utf8String(&decoded.settings_text)) ||
-      (version >= 8 && !reader.Bytes(&decoded.theme_chunk)) || !reader.finished() ||
+      (version >= 8 && !reader.Bytes(&decoded.theme_chunk)) ||
+      (version >= 9 &&
+       (!reader.Integer(&decoded.input_revision) ||
+        !reader.Integer(&decoded.candidate_revision) ||
+        ((decoded.input_revision == 0) != (decoded.candidate_revision == 0)))) ||
+      (version >= 10 &&
+       (!reader.Integer(&decoded.broker_instance.high) ||
+        !reader.Integer(&decoded.broker_instance.low))) ||
+      (version >= 11 && !reader.Integer(&decoded.dictionary_epoch)) ||
+      !reader.finished() ||
       (!decoded.snapshot.candidates.empty() &&
        decoded.snapshot.highlighted_index >= decoded.snapshot.candidates.size())) {
     return false;

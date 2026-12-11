@@ -1,6 +1,7 @@
 #include "ziliu/ipc/pipe_server.h"
 
 #include <windows.h>
+#include <bcrypt.h>
 
 #pragma warning(push)
 // Windows SDK 10.0.28000 sddl.h contains trailing tokens on a preprocessor line.
@@ -16,6 +17,17 @@
 
 namespace ziliu::ipc {
 namespace {
+
+core::BrokerInstanceId CreateBrokerInstanceId() {
+  core::BrokerInstanceId instance;
+  if (BCryptGenRandom(nullptr, reinterpret_cast<PUCHAR>(&instance),
+                      static_cast<ULONG>(sizeof(instance)),
+                      BCRYPT_USE_SYSTEM_PREFERRED_RNG) < 0 ||
+      !instance.valid()) {
+    return {};
+  }
+  return instance;
+}
 
 class LocalMemory final {
  public:
@@ -152,12 +164,14 @@ PipeServer::PipeServer(std::wstring pipe_name, core::SessionHost::EngineFactory 
                        SettingsProvider settings_provider,
                        ThemeResourceProvider theme_resource_provider,
                        QuickMenuProvider quick_menu_provider,
-                       MenuActionProvider menu_action_provider)
+                       MenuActionProvider menu_action_provider,
+                       InstanceIdProvider instance_id_provider)
     : pipe_name_(std::move(pipe_name)), session_host_(std::move(engine_factory)),
       settings_provider_(std::move(settings_provider)),
       theme_resource_provider_(std::move(theme_resource_provider)),
       quick_menu_provider_(std::move(quick_menu_provider)),
-      menu_action_provider_(std::move(menu_action_provider)) {}
+      menu_action_provider_(std::move(menu_action_provider)),
+      broker_instance_(instance_id_provider ? instance_id_provider() : CreateBrokerInstanceId()) {}
 
 int PipeServer::Run() {
   PipeSecurity security;
@@ -266,6 +280,7 @@ bool PipeServer::ServeClient(void* pipe_handle) {
     } else {
       response = session_host_.Handle(request);
     }
+    response.broker_instance = broker_instance_;
   }
 
   std::vector<std::byte> response_bytes;

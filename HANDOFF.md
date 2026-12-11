@@ -229,7 +229,7 @@ Broker SHA：
 7481552a476931d2a398356b8f7ad2f2c68ab6ac8a74d311eab404ef00de10af
 
 主机设置：
-C:\Users\Matsu\AppData\Local\Ziliu\settings.ini
+%USERPROFILE%\AppData\Local\Ziliu\settings.ini
 最后记录SHA：ce6d0f83b92876db96c062e97b336b65d78faa381c3d0ba98be4c970a355d040
 
 ### 不得破坏的近期功能
@@ -295,7 +295,7 @@ ownership全部为CODEX；开始本阶段时tracked tree clean，修改来自当
 
 ### A：若叶睦
 
-路径：C:\Users\Matsu\Downloads\输入法皮肤\1.若叶睦 输入法皮肤\若叶睦输入法.ssf
+路径：%USERPROFILE%\Downloads\输入法皮肤\1.若叶睦 输入法皮肤\若叶睦输入法.ssf
 SHA：9b448ade798d2f355b05e6d3a66685acd11da347b1a3c82777a90f91285142ab
 
 - skin1.png：422×141。
@@ -306,7 +306,7 @@ SHA：9b448ade798d2f355b05e6d3a66685acd11da347b1a3c82777a90f91285142ab
 
 ### B：不要抢走我的小祥
 
-路径：C:\Users\Matsu\Downloads\输入法皮肤\10.不要抢走小祥 输入法皮肤\不要抢走我的小祥.ssf
+路径：%USERPROFILE%\Downloads\输入法皮肤\10.不要抢走小祥 输入法皮肤\不要抢走我的小祥.ssf
 SHA：f3a1fbb088cc42c32238983d41a9a42ddab39d407a88e45ce8cd49c76ee11e6d
 
 - skin1.png：630×400，大块透明区是图片画布的一部分。
@@ -317,7 +317,7 @@ SHA：f3a1fbb088cc42c32238983d41a9a42ddab39d407a88e45ce8cd49c76ee11e6d
 
 ### C：卡提希娅
 
-路径：C:\Users\Matsu\Downloads\输入法皮肤\11.卡提希娅\卡提希娅 主体委屈 状态栏开心.ssf
+路径：%USERPROFILE%\Downloads\输入法皮肤\11.卡提希娅\卡提希娅 主体委屈 状态栏开心.ssf
 SHA：4105ee8f6a419fde2bca2b4c65334d6c9e46167af0008843314751875dfc42bc
 
 - skin1.png：469×144。
@@ -327,7 +327,7 @@ SHA：4105ee8f6a419fde2bca2b4c65334d6c9e46167af0008843314751875dfc42bc
 - separator=0xd8d8d8,32,196；anchor=44,37。
 
 字体文件：
-C:\Users\Matsu\Downloads\输入法皮肤\10.不要抢走小祥 输入法皮肤\荆南麦圆体（请先安装字体）\荆南麦圆体.otf
+%USERPROFILE%\Downloads\输入法皮肤\10.不要抢走小祥 输入法皮肤\荆南麦圆体（请先安装字体）\荆南麦圆体.otf
 SHA：778584cf376fda04cbd165b35a1f147a9b215169ff23d539e31973263fbe5c65
 英文family：Kingnam Maiyuan。
 
@@ -544,7 +544,7 @@ ziliu-sogou-4385-oracle-20260811 / DF75AE63-57F1-49EA-B4D6-1092B0C32C63
 
 工具约束：
 
-- 所有shell用rtk前缀；读C:\Users\Matsu\.codex\RTK.md。
+- 所有shell用rtk前缀；读%USERPROFILE%\.codex\RTK.md。
 - PowerShell用5.1，-NoProfile -NonInteractive -WindowStyle Hidden。不得传当前策略禁止的sandbox_permissions。
 - 原项目/当前目录有CodeGraph索引：先explore/node，不重新index；结构编辑后sync。
 - GUI前读取当时computer-use SKILL.md、guidance、confirmations。当前技能路径可能升级，以当前目录为准。
@@ -558,7 +558,7 @@ ziliu-sogou-4385-oracle-20260811 / DF75AE63-57F1-49EA-B4D6-1092B0C32C63
 - copy_to_clipboard是读取，不是自动按Ctrl+C。
 
 Host Python：
-C:\Users\Matsu\.cua\ziliu-ime\.venv\Scripts\python.exe -X utf8 -B
+%USERPROFILE%\.cua\ziliu-ime\.venv\Scripts\python.exe -X utf8 -B
 Guest Python：
 C:\Users\User\cua-server\.venv\Scripts\python.exe -X utf8
 

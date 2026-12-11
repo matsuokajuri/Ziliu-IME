@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ziliu/core/engine.h"
+#include "ziliu/core/broker_instance.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -10,7 +11,7 @@
 
 namespace ziliu::core::ipc {
 
-inline constexpr std::uint16_t kProtocolVersion = 8;
+inline constexpr std::uint16_t kProtocolVersion = 12;
 inline constexpr std::uint16_t kOldestCompatibleProtocolVersion = 4;
 inline constexpr std::size_t kMaximumMessageBytes = 64U * 1024U;
 inline constexpr std::size_t kMaximumThemeChunkBytes = 60U * 1024U;
@@ -38,6 +39,7 @@ enum class Command : std::uint16_t {
   kGetThemeResource = 16,
   kOpenQuickMenu = 17,
   kRunMenuAction = 18,
+  kGetSessionState = 19,
 };
 
 enum class Status : std::uint16_t {
@@ -71,6 +73,14 @@ struct Response {
   CompositionSnapshot snapshot;
   std::string settings_text;  // Protocol v6: bounded UTF-8 serialized settings.
   std::vector<std::byte> theme_chunk;  // Protocol v8: bounded raw theme bytes.
+  // Protocol v9: per-SessionHost operation generations; zero means unavailable.
+  std::uint64_t input_revision = 0;
+  std::uint64_t candidate_revision = 0;
+  // Protocol v10: identity of the serving PipeServer lifetime; zero means unavailable.
+  BrokerInstanceId broker_instance{};
+  // Protocol v11: engine-provided dictionary generation; zero is unavailable.
+  // An operation revision or a successful initialization is not a substitute.
+  std::uint64_t dictionary_epoch = 0;
 };
 
 [[nodiscard]] bool EncodeRequest(const Request& request, std::vector<std::byte>* bytes);

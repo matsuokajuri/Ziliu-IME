@@ -5,5 +5,5 @@ ziliu_configure_target(ziliu_ipc_client)
 
 add_library(ziliu_ipc_server STATIC src/pipe_server.cpp)
 target_include_directories(ziliu_ipc_server PUBLIC include)
-target_link_libraries(ziliu_ipc_server PUBLIC ziliu_core PRIVATE advapi32)
+target_link_libraries(ziliu_ipc_server PUBLIC ziliu_core PRIVATE advapi32 bcrypt)
 ziliu_configure_target(ziliu_ipc_server)

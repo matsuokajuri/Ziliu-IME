@@ -202,17 +202,26 @@ try {
     throw "Rime data root must not be a reparse point: $rimeSource"
   }
   $allowedRimeExtensions = @(".json", ".lua", ".opencc", ".png", ".tsv", ".txt", ".webp", ".yaml", ".yml")
+  $requiredRimePaths = @("lua/lunar.db")
   $rimeFiles = @(Get-RegularFilesNoReparse -Root $rimeSource | Where-Object {
       $relative = Get-RelativeChildPath -Root $rimeSource -Child $_.FullName
       $parts = $relative -split "[\\/]"
       $parts[0] -notin @(".git", ".github", "build") -and
-          $_.Extension.ToLowerInvariant() -in $allowedRimeExtensions
+          ($_.Extension.ToLowerInvariant() -in $allowedRimeExtensions -or
+           $relative.Replace("\", "/") -cin $requiredRimePaths)
     })
   foreach ($required in @("default.yaml", "default.custom.yaml", "rime_ice.schema.yaml",
                            "rime_ice.dict.yaml", "rime_ice.custom.yaml",
                            "ziliu_private.schema.yaml")) {
     if (-not ($rimeFiles.Name -contains $required)) {
       throw "Required Rime data is missing: $required"
+    }
+  }
+  foreach ($requiredPath in $requiredRimePaths) {
+    if (-not (@($rimeFiles | Where-Object {
+          (Get-RelativeChildPath -Root $rimeSource -Child $_.FullName).Replace("\", "/") -ceq $requiredPath
+        }).Count -eq 1)) {
+      throw "Required Rime data is missing: $requiredPath"
     }
   }
   foreach ($file in $rimeFiles) {

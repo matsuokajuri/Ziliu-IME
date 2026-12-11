@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -46,6 +47,11 @@ struct SelectionResult {
   bool operator==(const SelectionResult&) const = default;
 };
 
+struct VersionedCompositionSnapshot {
+  CompositionSnapshot snapshot;
+  std::uint64_t dictionary_epoch = 0;
+};
+
 [[nodiscard]] bool IsChineseCandidate(std::wstring_view text) noexcept;
 
 class Engine {
@@ -64,6 +70,23 @@ class Engine {
   virtual void SetChineseCandidatesOnly(bool enabled) = 0;
   virtual SelectionResult Select(std::size_t candidate_index) = 0;
   [[nodiscard]] virtual CompositionSnapshot Snapshot() const = 0;
+  // Zero means no trustworthy dictionary generation is available. Nonzero
+  // generations must never be reused after a dictionary mutation, including
+  // learning in another session or background work. Scope: broker + session.
+  // Return zero while mutation may be in flight; recovery must not revive an
+  // earlier generation. Exhaustion must fail closed rather than wrap/reuse.
+  // This read must be nonblocking and must not itself mutate engine state.
+  // Consumers still need a fresh check; it is not a lock or persistent version.
+  [[nodiscard]] virtual std::uint64_t DictionaryEpoch() const noexcept { return 0; }
+  // Engines whose lazy reads can mutate shared state must override this and
+  // capture the completed generation within their serialized operation scope.
+  [[nodiscard]] virtual VersionedCompositionSnapshot SnapshotWithDictionaryEpoch() const {
+    const auto before = DictionaryEpoch();
+    VersionedCompositionSnapshot result{Snapshot(), 0};
+    const auto after = DictionaryEpoch();
+    if (before != 0 && before == after) result.dictionary_epoch = after;
+    return result;
+  }
 };
 
 // Temporary deterministic engine used to validate the Windows shell before

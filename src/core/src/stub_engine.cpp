@@ -93,6 +93,10 @@ class StubEngine final : public Engine {
     return CompositionSnapshot{preedit_, candidates_, 0};
   }
 
+  // The only dictionary is the immutable kSeedCandidates above; no learning,
+  // reload, external dictionary, or background worker exists in this engine.
+  [[nodiscard]] std::uint64_t DictionaryEpoch() const noexcept override { return 1; }
+
  private:
   void RefreshCandidates() {
     if (pinyin_letter_count_ >= kMaximumPinyinLetters) {
