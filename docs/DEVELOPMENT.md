@@ -34,6 +34,16 @@ scripts\compile-check.cmd
 省略脚本参数时默认构建 Debug。在 Visual Studio Developer PowerShell 中也可使用
 `CMakePresets.json` 的 Debug/Release presets。
 
+## 选词日志与评测
+
+```powershell
+pwsh -NoProfile -File scripts\run-eval.ps1
+build\windows-x64\bin\Release\ZiliuUsageStats.exe --print-drive
+```
+
+评测只读第一页候选、从不上屏，状态放在一次性目录；统计工具只写脱敏结果。
+详见 [选词日志、统计与评测](USAGE-LOG.md)。
+
 ## 代码规则
 
 - 所有源文件使用 UTF-8。

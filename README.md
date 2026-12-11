@@ -31,7 +31,10 @@ src/ui         Direct2D/DirectWrite 候选窗
 src/broker     每用户单实例、零轮询的后台进程
 src/settings   仅在打开时运行的原生设置程序
 tools/register 开发期 TSF 注册工具
+tools/eval     评测集首选命中率工具（开发用）
+tools/usage-stats 选词日志的脱敏月度统计
 data/ziliu     雾凇拼音的最小、可追溯覆盖层
+data/eval      固定评测集
 tests          无外部测试框架的核心测试
 docs           架构决策、开发和路线图
 ```
