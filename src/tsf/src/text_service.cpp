@@ -2,10 +2,6 @@
 #include "commit_caret.h"
 #include "input_privacy.h"
 #include "startup_key_queue.h"
-#ifdef ZILIU_CONTEXT_METADATA_PROBE
-#include "context_metadata_probe.h"
-#include "context_event_trace.h"
-#endif
 
 #include "ziliu/core/ipc_protocol.h"
 #include "ziliu/core/settings.h"
@@ -21,9 +17,6 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
-#ifdef ZILIU_CONTEXT_METADATA_PROBE
-#include <cstring>
-#endif
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -42,13 +35,6 @@ namespace ziliu::tsf {
 constexpr std::uint32_t kInputBrokerTimeoutMilliseconds = 500;
 
 struct TextServiceState {
-#ifdef ZILIU_CONTEXT_METADATA_PROBE
-  detail::ContextMetadataProbe context_probe;
-  Microsoft::WRL::ComPtr<detail::ContextEventProbe> context_event_probe;
-  HRESULT context_event_start_result = E_PENDING;
-  bool context_event_start_reported = false;
-  detail::ContextShadowTrial context_shadow_trial;
-#endif
   ipc::PipeClient client{ipc::kBrokerPipeName, kInputBrokerTimeoutMilliseconds};
   std::uint64_t request_id = 1;
   std::uint64_t session_id = 0;
@@ -581,26 +567,6 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* thread_manager, TfClientId cl
     return input_mode_sink_result;
   }
 
-#ifdef ZILIU_CONTEXT_METADATA_PROBE
-  if (detail::ContextEventProbeSessionEnabled()) {
-    core::ContextLifetimeToken shadow_owner{};
-    if (detail::ContextShadowSessionEnabled()) {
-      GUID owner{};
-      if (SUCCEEDED(CoCreateGuid(&owner))) {
-        static_assert(sizeof(owner) == sizeof(shadow_owner));
-        std::memcpy(&shadow_owner, &owner, sizeof(owner));
-      }
-    }
-    state_->context_event_probe.Attach(new (std::nothrow) detail::ContextEventProbe(
-        detail::ContextEventProbeAllowed, detail::WriteContextEvent, shadow_owner));
-    if (state_->context_event_probe) {
-      // Diagnostic failure must not disable the user's normal input method.
-      state_->context_event_start_result = state_->context_event_probe->Start(thread_manager_);
-      state_->context_event_start_reported = false;
-    }
-  }
-#endif
-
   state_->candidate_window.SetThemeResourceLoader(
       [this](std::string_view theme_id,
              std::string_view resource) -> std::optional<std::vector<std::byte>> {
@@ -695,13 +661,6 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* thread_manager, TfClientId cl
 }
 
 STDMETHODIMP TextService::Deactivate() {
-#ifdef ZILIU_CONTEXT_METADATA_PROBE
-  state_->context_shadow_trial.Clear();
-  if (state_->context_event_probe) {
-    static_cast<void>(state_->context_event_probe->Stop());
-    state_->context_event_probe.Reset();
-  }
-#endif
   if (thread_manager_ == nullptr) {
     return S_OK;
   }
@@ -1230,9 +1189,6 @@ void TextService::PublishInputMode() {
 }
 
 void TextService::ResetRuntimeState() {
-#ifdef ZILIU_CONTEXT_METADATA_PROBE
-  state_->context_probe.Reset();
-#endif
   ClearCommittedPairCaret();
   CancelStartupReplay(true);
   state_->key_context.Reset();
@@ -1275,22 +1231,6 @@ bool TextService::IsInputModeSwitchKey(WPARAM wparam) const {
 }
 
 bool TextService::AllowKeyInContext(ITfContext* context, const TfEditCookie* cookie) {
-#ifdef ZILIU_CONTEXT_METADATA_PROBE
-  if (cookie != nullptr && IsFocusedContext(context) &&
-      !detail::ContextBlocksInput(context, activation_flags_)) {
-    state_->context_probe.Observe(context, *cookie);
-    if (state_->context_event_probe && detail::ContextEventProbeAllowed()) {
-      if (!state_->context_event_start_reported) {
-        // Deferred enrollment status, not a focus/edit notification (epoch 0).
-        detail::WriteContextEvent(detail::ContextEvent{
-            .kind = detail::ContextEventKind::kStart,
-            .hr = state_->context_event_start_result});
-        state_->context_event_start_reported = true;
-      }
-      state_->context_event_probe->Checkpoint();
-    }
-  }
-#endif
   const detail::InputPrivacy privacy = cookie == nullptr
       ? detail::ClassifyInputContext(context, client_id_, activation_flags_)
       : detail::ContextBlocksInput(context, activation_flags_)
@@ -1429,12 +1369,6 @@ STDMETHODIMP TextService::OnTestKeyDown(ITfContext* context, WPARAM wparam, LPAR
   if (detail::ContextBlocksInput(context, activation_flags_)) {
     return S_OK;
   }
-#ifdef ZILIU_CONTEXT_METADATA_PROBE
-  if ((wparam == VK_F8 || wparam == VK_F9) && detail::CurrentContextShadowCase()) {
-    *eaten = TRUE; // Route to OnKeyDown; the actual diagnostic passes the key to the page.
-    return S_OK;
-  }
-#endif
   RefreshSettings(false);
   // Never move the caret after another key has begun a new edit.
   ClearCommittedPairCaret();
@@ -1452,66 +1386,6 @@ STDMETHODIMP TextService::OnTestKeyDown(ITfContext* context, WPARAM wparam, LPAR
 
 STDMETHODIMP TextService::OnKeyDown(ITfContext* context, WPARAM wparam, LPARAM lparam,
                                     BOOL* eaten) {
-#ifdef ZILIU_CONTEXT_METADATA_PROBE
-  if ((wparam == VK_F8 || wparam == VK_F9) && detail::CurrentContextShadowCase()) {
-    if (!eaten) return E_INVALIDARG;
-    *eaten = FALSE;
-    // No write edit session: issuing a synthetic request must not generate its
-    // own EndEdit cancellation. Let the fixture receive these actual key events.
-    if ((static_cast<ULONG_PTR>(lparam) & (ULONG_PTR{1} << 30)) != 0) return S_OK;
-    const auto scenario = detail::CurrentContextShadowCase();
-    if (!scenario || !state_->context_event_probe) return S_OK;
-    // COM focus/read calls may reenter Deactivate; retain the stopped probe until
-    // this diagnostic returns so its revision predicate cannot dangle.
-    const auto probe_owner = state_->context_event_probe;
-    auto& probe = *probe_owner.Get();
-    const bool fresh_required = detail::ContextFreshSessionEnabled();
-    detail::ContextFreshProbeResult fresh;
-    const bool ordinary = IsFocusedContext(context) &&
-        detail::ClassifyInputContext(context, client_id_, activation_flags_) == detail::InputPrivacy::kOrdinary;
-    if (!ordinary) {
-      probe.CancelSyntheticRequests();
-      state_->context_shadow_trial.Clear();
-      detail::WriteContextShadowOutcome({3, 0, *scenario}, false, fresh_required ? &fresh : nullptr);
-      return S_OK;
-    }
-    probe.Checkpoint();
-    if (fresh_required) {
-      const auto revision = probe.CaptureReadRevision();
-      if (revision && detail::ReserveContextFreshRead()) {
-        struct ReadGate {
-          TextService* service;
-          detail::ContextEventProbe* probe;
-          ITfContext* context;
-          std::uint64_t revision;
-          int scenario;
-        } gate{this, &probe, context, *revision, *scenario};
-        const auto allowed = [](void* opaque) -> bool {
-          const auto& check = *static_cast<ReadGate*>(opaque);
-          // Title is opt-in only, not field identity. Recheck the event revision
-          // AFTER potentially reentrant COM focus queries, including A-B-A.
-          return detail::ContextFreshSessionEnabled() &&
-              detail::CurrentContextShadowCase() == check.scenario &&
-              check.service->IsFocusedContext(check.context) &&
-              check.probe->IsReadRevisionCurrent(check.revision);
-        };
-        fresh = detail::ReadFreshFixturePrefix(context, client_id_, activation_flags_, allowed, &gate);
-        if (!allowed(&gate)) fresh.fresh_read_ok = false;
-      }
-    }
-    const bool read_ok = !fresh_required || fresh.fresh_read_ok;
-    const auto now = core::ContextRequestGuard::Clock::now();
-    if (wparam == VK_F8) {
-      detail::WriteContextShadowOutcome(
-          state_->context_shadow_trial.Arm(probe, *scenario, now, read_ok), true,
-          fresh_required ? &fresh : nullptr);
-    } else {
-      for (const auto& outcome : state_->context_shadow_trial.Deliver(probe, *scenario, now, read_ok))
-        detail::WriteContextShadowOutcome(outcome, true, fresh_required ? &fresh : nullptr);
-    }
-    return S_OK;
-  }
-#endif
   static_cast<void>(lparam);
   return RequestKeyEdit(context, wparam, false, eaten);
 }
@@ -1892,11 +1766,6 @@ HRESULT TextService::CommitPendingInput(ITfContext* context, BOOL* eaten) {
 }
 
 HRESULT TextService::ApplyKeyResponse(ITfContext* context, WPARAM wparam, BOOL* eaten) {
-#ifdef ZILIU_CONTEXT_METADATA_PROBE
-  const bool trace_key_state = detail::ContextKeyStateProbeAllowed() &&
-      state_->key_context.Get() == context &&
-      state_->key_privacy == detail::InputPrivacy::kOrdinary && IsFocusedContext(context);
-#endif
   core::ipc::Command command = core::ipc::Command::kInputLetter;
   std::uint32_t value = 0;
   const auto slice = core::MakeCandidatePageSlice(
@@ -1952,13 +1821,6 @@ HRESULT TextService::ApplyKeyResponse(ITfContext* context, WPARAM wparam, BOOL* 
   }
 
   state_->snapshot = response->snapshot;
-#ifdef ZILIU_CONTEXT_METADATA_PROBE
-  if (trace_key_state && state_->key_context.Get() == context &&
-      state_->key_privacy == detail::InputPrivacy::kOrdinary && IsFocusedContext(context)) {
-    detail::WriteContextKeyState(wparam, state_->snapshot.preedit.size(),
-                                state_->snapshot.candidates.size());
-  }
-#endif
   state_->candidate_window.SetExpanded(false);
   ShowCandidateWindow();
   *eaten = TRUE;

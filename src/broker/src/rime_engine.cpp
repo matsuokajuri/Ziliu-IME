@@ -1,12 +1,6 @@
 #include "ziliu/broker/rime_engine.h"
 
 #include "ziliu/core/ipc_protocol.h"
-#include "ziliu/core/dictionary_epoch.h"
-
-#if defined(ZILIU_RIME_EPOCH_DIAGNOSTIC_TEST) && ZILIU_RIME_EPOCH_DIAGNOSTIC_TEST
-#include "ziliu/broker/rime_source_profile_pin.h"
-#include "ziliu/broker/rime_user_profile.h"
-#endif
 
 #include <windows.h>
 #include <shlobj.h>
@@ -14,18 +8,15 @@
 #include <rime_api.h>
 
 #include <algorithm>
-#include <atomic>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <limits>
 #include <memory>
-#include <mutex>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -36,19 +27,36 @@ namespace {
 
 constexpr int kRimeBackspace = 0xFF08;
 
-bool EnsureInitialOverlay(const std::filesystem::path& source,
-                          const std::filesystem::path& destination) {
-  // These are user-owned after initial creation. Never overwrite customization
-  // to obtain contextual admission (nor silently migrate an older overlay).
-  std::error_code status_error;
-  const auto status = std::filesystem::symlink_status(destination, status_error);
-  if (status.type() != std::filesystem::file_type::not_found) {
-    return !status_error && std::filesystem::is_regular_file(status);
+bool FilesHaveSameContents(const std::filesystem::path& source,
+                           const std::filesystem::path& destination) {
+  std::error_code file_error;
+  const auto source_size = std::filesystem::file_size(source, file_error);
+  if (file_error) {
+    return false;
   }
-  if (status_error && status_error != std::errc::no_such_file_or_directory) return false;
+  const auto destination_size = std::filesystem::file_size(destination, file_error);
+  if (file_error || source_size != destination_size) {
+    return false;
+  }
+
+  std::ifstream source_stream(source, std::ios::binary);
+  std::ifstream destination_stream(destination, std::ios::binary);
+  if (!source_stream || !destination_stream) {
+    return false;
+  }
+  return std::equal(std::istreambuf_iterator<char>(source_stream),
+                    std::istreambuf_iterator<char>(),
+                    std::istreambuf_iterator<char>(destination_stream));
+}
+
+bool CopyFileIfDifferent(const std::filesystem::path& source,
+                         const std::filesystem::path& destination) {
+  if (FilesHaveSameContents(source, destination)) {
+    return true;
+  }
   std::error_code copy_error;
   return std::filesystem::copy_file(source, destination,
-                                    std::filesystem::copy_options::none,
+                                    std::filesystem::copy_options::overwrite_existing,
                                     copy_error) &&
          !copy_error;
 }
@@ -140,97 +148,11 @@ std::filesystem::path UserDataDirectory() {
   return result;
 }
 
-bool HasLuaEnvironmentOverride() noexcept {
-  // Presence alone is unsupported, even when the value preserves Lua defaults.
-  // Do not log values (they may contain private paths), unset them, or prevent
-  // ordinary Rime from honoring them. This only vetoes contextual metadata.
-  for (const auto* name : {
-           L"LUA_PATH", L"LUA_CPATH", L"LUA_INIT", L"LUA_PATH_5_1", L"LUA_CPATH_5_1",
-           L"LUA_INIT_5_1", L"LUA_PATH_5_2", L"LUA_CPATH_5_2", L"LUA_INIT_5_2",
-           L"LUA_PATH_5_3", L"LUA_CPATH_5_3", L"LUA_INIT_5_3", L"LUA_PATH_5_4",
-           L"LUA_CPATH_5_4", L"LUA_INIT_5_4"}) {
-    SetLastError(ERROR_SUCCESS);
-    if (GetEnvironmentVariableW(name, nullptr, 0) != 0 ||
-        GetLastError() != ERROR_ENVVAR_NOT_FOUND) {
-      return true;
-    }
-  }
-  return false;
-}
-
-#if defined(ZILIU_RIME_EPOCH_DIAGNOSTIC_TEST) && ZILIU_RIME_EPOCH_DIAGNOSTIC_TEST
-// The export below is intentionally specific to the independently pinned x64
-// MSVC DLL. Call only after its file provenance passed. Do not infer the default
-// module list from the local source checkout's build options.
-bool HasPinnedModuleProfile(HMODULE library, RimeApi* api) {
-  if (!RIME_API_AVAILABLE(api, find_module) || !RIME_API_AVAILABLE(api, get_version)) return false;
-  const char* version = api->get_version();
-  if (!version || std::strcmp(version, "1.17.0") != 0 || api->find_module("plugins")) return false;
-  const auto exported = GetProcAddress(library, "?kDefaultModules@rime@@3PAPEBDA");
-  if (!exported) return false;
-  const auto modules = std::bit_cast<const char* const*>(exported);
-  constexpr const char* expected[] = {"default", "lua", "octagram", "predict"};
-  for (std::size_t index = 0; index < std::size(expected); ++index) {
-    if (!modules[index] || std::strcmp(modules[index], expected[index]) != 0 ||
-        !api->find_module(expected[index])) return false;
-  }
-  if (modules[std::size(expected)] != nullptr) return false;
-  for (const auto* name : {"core", "dict", "gears", "levers", "deployer"}) {
-    if (!api->find_module(name)) return false;
-  }
-  // dumpbin /dependents for the pinned DLL lists only these Windows imports.
-  // A same-named app-local dependency must not qualify as the OS library.
-  wchar_t system_directory[MAX_PATH]{};
-  const UINT count = GetSystemDirectoryW(system_directory, MAX_PATH);
-  if (count == 0 || count >= MAX_PATH) return false;
-  for (const auto* name : {L"dbghelp.dll", L"kernel32.dll", L"user32.dll"}) {
-    wchar_t loaded_path[32768]{};
-    const HMODULE dependency = GetModuleHandleW(name);
-    const DWORD length = dependency ? GetModuleFileNameW(dependency, loaded_path, 32768) : 0;
-    const auto expected_path = (std::filesystem::path(system_directory) / name).native();
-    if (length == 0 || length >= 32768 ||
-        CompareStringOrdinal(loaded_path, static_cast<int>(length), expected_path.c_str(),
-                             static_cast<int>(expected_path.size()), TRUE) != CSTR_EQUAL) return false;
-  }
-  return true;
-}
-#endif
-
 class RimeRuntime final {
  public:
-  // Serializes first-party entry points, not the Deployer callback. The callback
-  // must remain lock-free with respect to this mutex (Rime can notify inline).
-  class Operation final {
-   public:
-    explicit Operation(RimeRuntime& runtime)
-        : runtime_(runtime), lock_(runtime.operation_mutex_),
-          exceptions_(std::uncaught_exceptions()), token_(runtime.epoch_.BeginOperation()) {}
-    ~Operation() {
-      if (std::uncaught_exceptions() != exceptions_) runtime_.epoch_.Invalidate();
-      if (!finished_) static_cast<void>(Finish());
-    }
-    Operation(const Operation&) = delete;
-    Operation& operator=(const Operation&) = delete;
-    [[nodiscard]] std::uint64_t Finish() noexcept {
-      if (finished_) return 0;
-      finished_ = true;
-      return runtime_.epoch_.EndOperation(token_);
-    }
-   private:
-    RimeRuntime& runtime_;
-    std::unique_lock<std::mutex> lock_;
-    int exceptions_;
-    std::uint64_t token_;
-    bool finished_ = false;
-  };
-
   ~RimeRuntime() {
-    epoch_.Invalidate();
     if (api_ != nullptr) {
-      // Keep callback storage alive until Rime has joined work and finalized
-      // sessions/modules. Never clear/replace the handler while it can notify.
       api_->finalize();
-      if (notification_registered_) api_->set_notification_handler(nullptr, nullptr);
     }
     if (module_ != nullptr) {
       FreeLibrary(module_);
@@ -246,21 +168,9 @@ class RimeRuntime final {
   }
 
   [[nodiscard]] RimeApi* api() const noexcept { return api_; }
-  [[nodiscard]] std::uint64_t DictionaryEpoch() const noexcept { return epoch_.Read(); }
 
  private:
   RimeRuntime() { Initialize(); }
-
-  static void OnNotification(void* context, RimeSessionId, const char* type,
-                             const char* value) noexcept {
-    auto& runtime = *static_cast<RimeRuntime*>(context);
-    if (type == nullptr || std::strcmp(type, "deploy") != 0) return;
-    if (runtime.initializing_.load() && value != nullptr &&
-        (std::strcmp(value, "start") == 0 || std::strcmp(value, "success") == 0)) return;
-    // Post-startup background work permanently retires this runtime's metadata.
-    // In particular, success must not restore it: more tasks may still follow.
-    runtime.epoch_.Invalidate();
-  }
 
   void Initialize() {
     const auto executable_directory = ExecutableDirectory();
@@ -275,18 +185,6 @@ class RimeRuntime final {
       return;
     }
 
-#if defined(ZILIU_RIME_EPOCH_DIAGNOSTIC_TEST) && ZILIU_RIME_EPOCH_DIAGNOSTIC_TEST
-    // Source provenance is a necessary precondition for diagnostic positive
-    // epochs, not a complete user-config admission or permission to enable the
-    // product. A failure retires metadata only; ordinary Rime still initializes.
-    const bool source_profile_verified =
-        CheckRimeSourceProfile(library_path, shared_data_path, kPinnedRimeSourceProfile).status ==
-        RimeSourceProfileStatus::kVerifiedSourceFiles;
-    if (!source_profile_verified) {
-      epoch_.Invalidate();
-    }
-#endif
-
     const auto user_data_path = UserDataDirectory();
     if (user_data_path.empty()) {
       return;
@@ -296,23 +194,8 @@ class RimeRuntime final {
     if (directory_error) {
       return;
     }
-#if defined(ZILIU_RIME_EPOCH_DIAGNOSTIC_TEST) && ZILIU_RIME_EPOCH_DIAGNOSTIC_TEST
-    // Latch before initial overlay provisioning or user initialization can
-    // obscure an unsupported preexisting configuration. Never delete extensions.
-    if (!source_profile_verified ||
-        CheckRimeUserProfile(user_data_path, shared_data_path) != RimeUserProfileStatus::kValid) {
-      epoch_.Invalidate();
-    }
-    std::error_code cache_error;
-    const bool has_cache = std::filesystem::exists(user_data_path / L"build", cache_error);
-    // Existing compiled files can be consumed during maintenance. A later
-    // rebuild must not erase evidence that startup began with an unknown cache.
-    if (cache_error || (has_cache &&
-        CheckRimeCompiledProfile(user_data_path / L"build", kPinnedRimeCompiledProfile).status !=
-            RimeCompiledProfileStatus::kVerifiedCompiledFiles)) epoch_.Invalidate();
-#endif
     for (const auto* overlay : {L"default.custom.yaml", L"rime_ice.custom.yaml"}) {
-      if (!EnsureInitialOverlay(shared_data_path / overlay, user_data_path / overlay)) {
+      if (!CopyFileIfDifferent(shared_data_path / overlay, user_data_path / overlay)) {
         return;
       }
     }
@@ -337,9 +220,6 @@ class RimeRuntime final {
       module_ = nullptr;
       return;
     }
-#if defined(ZILIU_RIME_EPOCH_DIAGNOSTIC_TEST) && ZILIU_RIME_EPOCH_DIAGNOSTIC_TEST
-    if (!source_profile_verified || !HasPinnedModuleProfile(module_, api_)) epoch_.Invalidate();
-#endif
 
     shared_data_directory_ = ToUtf8(shared_data_path.native());
     user_data_directory_ = ToUtf8(user_data_path.native());
@@ -358,54 +238,14 @@ class RimeRuntime final {
     traits.distribution_version = ZILIU_DISTRIBUTION_VERSION;
     traits.app_name = "rime.ziliu";
     traits.min_log_level = 2;
-    if (RIME_API_AVAILABLE(api_, set_notification_handler)) {
-      api_->set_notification_handler(&OnNotification, this);
-      notification_registered_ = true;
-    }
-    // Latch before initialize executes user Lua: a script could remove itself
-    // while retaining callbacks, so a post-initialization check is insufficient.
-    // Bundled plugin/script paths were audited; user extensions are not covered.
-    if (HasLuaEnvironmentOverride()) epoch_.Invalidate();
-    for (const auto& override_path : {user_data_path / L"rime.lua", user_data_path / L"lua"}) {
-      std::error_code override_error;
-      const bool has_override = std::filesystem::exists(override_path, override_error);
-      if (has_override || override_error) epoch_.Invalidate();
-    }
     api_->setup(&traits);
     api_->initialize(&traits);
     // Full maintenance rebuilds the Rime workspace on every Broker cold start.
     // The non-full path checks source timestamps and only schedules deployment
     // after an install, bundled-data update, or user configuration change.
-    static_cast<void>(api_->start_maintenance(False));
-    // The API joins the general Deployer future, including non-maintenance work.
-    // This boundary exists only at startup: never wait for recovery per keystroke.
-    api_->join_maintenance_thread();
-    initializing_.store(false);
-    if (HasLuaEnvironmentOverride()) epoch_.Invalidate();
-    // Also reject overrides appearing during startup; neither check can revive
-    // a generation invalidated by the other check or a deployment callback.
-    for (const auto& override_path : {user_data_path / L"rime.lua", user_data_path / L"lua"}) {
-      std::error_code override_error;
-      const bool has_override = std::filesystem::exists(override_path, override_error);
-      if (has_override || override_error) epoch_.Invalidate();
+    if (api_->start_maintenance(False)) {
+      api_->join_maintenance_thread();
     }
-    // Observed entry points do not certify the loaded DLL, shared scripts or
-    // arbitrary user schemas. Until runtime admission is implemented, only the
-    // isolated test executable may exercise positive generations. No runtime
-    // environment/configuration switch can opt the product into this experiment.
-#if defined(ZILIU_RIME_EPOCH_DIAGNOSTIC_TEST) && ZILIU_RIME_EPOCH_DIAGNOSTIC_TEST
-    if (!source_profile_verified || !HasPinnedModuleProfile(module_, api_) ||
-        CheckRimeUserProfile(user_data_path, shared_data_path) != RimeUserProfileStatus::kValid ||
-        CheckRimeSourceProfile(library_path, shared_data_path, kPinnedRimeSourceProfile).status !=
-            RimeSourceProfileStatus::kVerifiedSourceFiles ||
-        CheckRimeCompiledProfile(user_data_path / L"build", kPinnedRimeCompiledProfile).status !=
-            RimeCompiledProfileStatus::kVerifiedCompiledFiles) {
-      epoch_.Invalidate();
-    }
-    if (notification_registered_) static_cast<void>(epoch_.EnableAfterInitialization());
-#else
-    epoch_.Invalidate();
-#endif
   }
 
   [[nodiscard]] bool HasRequiredApi() const noexcept {
@@ -425,35 +265,23 @@ class RimeRuntime final {
   RimeApi* api_ = nullptr;
   std::string shared_data_directory_;
   std::string user_data_directory_;
-  std::mutex operation_mutex_;
-  core::DictionaryEpoch epoch_;
-  std::atomic_bool initializing_{true};
-  bool notification_registered_ = false;
 };
 
 class RimeEngine final : public core::Engine {
  public:
-  RimeEngine(RimeRuntime& runtime, RimeSessionId session_id)
-      : runtime_(runtime), api_(runtime.api()), session_id_(session_id) {}
-  [[nodiscard]] std::uint64_t DictionaryEpoch() const noexcept override {
-    return runtime_.DictionaryEpoch();
-  }
-
+  RimeEngine(RimeApi* api, RimeSessionId session_id) : api_(api), session_id_(session_id) {}
   ~RimeEngine() override {
-    RimeRuntime::Operation operation(runtime_);
     api_->clear_composition(session_id_);
     api_->destroy_session(session_id_);
   }
 
   void Reset() override {
-    RimeRuntime::Operation operation(runtime_);
     ResetPaging();
     ClearTrackedInput();
     api_->clear_composition(session_id_);
   }
 
   bool ProcessLetter(wchar_t letter) override {
-    RimeRuntime::Operation operation(runtime_);
     if (letter < L'A' || (letter > L'Z' && letter < L'a') || letter > L'z') {
       return false;
     }
@@ -471,7 +299,6 @@ class RimeEngine final : public core::Engine {
   }
 
   bool ProcessSeparator() override {
-    RimeRuntime::Operation operation(runtime_);
     if (!raw_keys_.empty() && raw_keys_.back() == L'\'') {
       return false;
     }
@@ -483,7 +310,6 @@ class RimeEngine final : public core::Engine {
   }
 
   bool Backspace() override {
-    RimeRuntime::Operation operation(runtime_);
     if (raw_keys_.empty()) {
       return false;
     }
@@ -505,7 +331,6 @@ class RimeEngine final : public core::Engine {
   }
 
   bool PageUp() override {
-    RimeRuntime::Operation operation(runtime_);
     if (pinyin_letter_count_ >= core::kMaximumPinyinLetters) {
       return false;
     }
@@ -518,7 +343,6 @@ class RimeEngine final : public core::Engine {
   }
 
   bool PageDown() override {
-    RimeRuntime::Operation operation(runtime_);
     if (pinyin_letter_count_ >= core::kMaximumPinyinLetters) {
       return false;
     }
@@ -532,27 +356,23 @@ class RimeEngine final : public core::Engine {
   }
 
   void SetCandidatePageSize(std::size_t page_size) override {
-    RimeRuntime::Operation operation(runtime_);
     ResetPaging();
     candidate_page_size_ =
         std::clamp<std::size_t>(page_size, 1, core::ipc::kMaximumCandidatesPerPage);
   }
 
   void SetCandidateWindowPageCount(std::size_t page_count) override {
-    RimeRuntime::Operation operation(runtime_);
     ResetPaging();
     candidate_window_page_count_ =
         std::clamp<std::size_t>(page_count, 1, core::ipc::kMaximumCandidateWindowPages);
   }
 
   void SetTraditional(bool enabled) override {
-    RimeRuntime::Operation operation(runtime_);
     ResetPaging();
     api_->set_option(session_id_, "traditionalization", enabled ? True : False);
   }
 
   void SetChineseCandidatesOnly(bool enabled) override {
-    RimeRuntime::Operation operation(runtime_);
     if (chinese_candidates_only_ == enabled) {
       return;
     }
@@ -561,7 +381,6 @@ class RimeEngine final : public core::Engine {
   }
 
   core::SelectionResult Select(std::size_t candidate_index) override {
-    RimeRuntime::Operation operation(runtime_);
     if (pinyin_letter_count_ >= core::kMaximumPinyinLetters) {
       return {};
     }
@@ -601,21 +420,6 @@ class RimeEngine final : public core::Engine {
   }
 
   [[nodiscard]] core::CompositionSnapshot Snapshot() const override {
-    RimeRuntime::Operation operation(runtime_);
-    return BuildSnapshot();
-  }
-
-  [[nodiscard]] core::VersionedCompositionSnapshot SnapshotWithDictionaryEpoch() const override {
-    RimeRuntime::Operation operation(runtime_);
-    auto snapshot = BuildSnapshot();
-    // Finish keeps the mutex held until this return value is captured. A late
-    // deploy callback can only turn the generation unavailable, never revive it.
-    const auto epoch = operation.Finish();
-    return {std::move(snapshot), epoch};
-  }
-
- private:
-  [[nodiscard]] core::CompositionSnapshot BuildSnapshot() const {
     core::CompositionSnapshot snapshot = ReadSnapshot();
     if (!automatic_commit_preedit_prefix_.empty()) {
       if (!snapshot.preedit.empty() && automatic_commit_preedit_prefix_.back() != L'\'' &&
@@ -640,6 +444,7 @@ class RimeEngine final : public core::Engine {
     return snapshot;
   }
 
+ private:
   bool ProcessTrackedKey(int keycode, wchar_t raw_key, bool is_letter) {
     const core::CompositionSnapshot before = ReadSnapshot();
     bool accepted = api_->process_key(session_id_, keycode, 0) != False;
@@ -815,7 +620,6 @@ class RimeEngine final : public core::Engine {
     return next_offset;
   }
 
-  RimeRuntime& runtime_;
   RimeApi* api_;
   RimeSessionId session_id_;
   int candidate_offset_ = 0;
@@ -830,30 +634,19 @@ class RimeEngine final : public core::Engine {
 };
 
 std::unique_ptr<core::Engine> TryCreateRimeEngine(bool restricted) {
-  auto& runtime = RimeRuntime::Instance();
-  RimeApi* api = runtime.api();
+  RimeApi* api = RimeRuntime::Instance().api();
   if (api == nullptr) {
     return nullptr;
   }
-  RimeRuntime::Operation operation(runtime);
   const RimeSessionId session_id = api->create_session();
   if (session_id == 0) {
     return nullptr;
   }
-  const char* requested_schema = restricted ? "ziliu_private" : "rime_ice";
-  char current_schema[64]{};
-  // Rime already loads a schema at session creation. Reapplying it tears down
-  // translators and reopens their user databases. Its bounded copy may omit the
-  // terminator on truncation, so only a complete exact match can skip selection.
-  const bool schema_matches = RIME_API_AVAILABLE(api, get_current_schema) &&
-      api->get_current_schema(session_id, current_schema, sizeof(current_schema)) != False &&
-      std::memchr(current_schema, '\0', sizeof(current_schema)) != nullptr &&
-      std::strcmp(current_schema, requested_schema) == 0;
-  if (!schema_matches && !api->select_schema(session_id, requested_schema)) {
+  if (!api->select_schema(session_id, restricted ? "ziliu_private" : "rime_ice")) {
     api->destroy_session(session_id);
     return nullptr;
   }
-  return std::make_unique<RimeEngine>(runtime, session_id);
+  return std::make_unique<RimeEngine>(api, session_id);
 }
 
 }  // namespace

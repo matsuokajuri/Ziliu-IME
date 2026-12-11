@@ -1,31 +1,16 @@
 #include "ziliu/broker/rime_engine.h"
-#include "ziliu/core/context_response_binding.h"
-#include "ziliu/core/session_host.h"
-
-#if defined(ZILIU_RIME_EPOCH_DIAGNOSTIC_TEST) && ZILIU_RIME_EPOCH_DIAGNOSTIC_TEST
-#include "ziliu/broker/rime_source_profile_pin.h"
-#endif
 
 #include <windows.h>
-#include <rime_api.h>
 
 #include <algorithm>
-#include <bit>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <map>
 #include <string>
 #include <string_view>
 #include <vector>
-
-#ifndef ZILIU_RIME_EPOCH_DIAGNOSTIC_TEST
-#error "RIME epoch tests require an explicit diagnostic build definition."
-#elif ZILIU_RIME_EPOCH_DIAGNOSTIC_TEST != 0 && ZILIU_RIME_EPOCH_DIAGNOSTIC_TEST != 1
-#error "ZILIU_RIME_EPOCH_DIAGNOSTIC_TEST must be 0 or 1."
-#endif
 
 namespace {
 
@@ -147,357 +132,14 @@ PrepareUnchangedOverlays(const std::filesystem::path& executable_path) {
   return timestamps;
 }
 
-#if ZILIU_RIME_EPOCH_DIAGNOSTIC_TEST == 1
-void TestRimeResponseBinding(std::unique_ptr<ziliu::core::Engine> initial_engine) {
-  using namespace ziliu::core;
-  using ipc::Command;
-  SessionHost host([&](bool restricted) {
-    if (initial_engine) return std::move(initial_engine);
-    return ziliu::broker::CreateEngine(restricted);
-  });
-  std::uint64_t request_id = 0;
-  ipc::Request last_request;
-  const auto send = [&](std::uint64_t session, Command command, std::uint32_t value = 0) {
-    last_request = {++request_id, session, command, value};
-    std::vector<std::byte> wire;
-    ipc::Request decoded_request;
-    Expect(ipc::EncodeRequest(last_request, &wire) &&
-               ipc::DecodeRequest(wire, &decoded_request), "Rime request codec roundtrip");
-    auto response = host.Handle(decoded_request);
-    // This is a codec + SessionHost test, not an actual pipe or TSF host.
-    // Synthetic broker/field identities below must never be production evidence.
-    response.broker_instance = {0x54455354, 1};
-    ipc::Response decoded_response;
-    Expect(ipc::EncodeResponse(response, &wire) &&
-               ipc::DecodeResponse(wire, &decoded_response), "Rime response codec roundtrip");
-    return decoded_response;
-  };
-  const auto created = send(0, Command::kCreateSession);
-  const auto peer = send(0, Command::kCreateSession);
-  Expect(created.status == ipc::Status::kOk && peer.status == ipc::Status::kOk &&
-             created.session_id != peer.session_id, "two real Rime sessions created");
-  const auto type = [&](std::uint64_t session) {
-    ipc::Response response;
-    for (const wchar_t letter : std::wstring_view(L"nihao")) {
-      response = send(session, Command::kInputLetter, static_cast<std::uint32_t>(letter));
-      Expect(response.status == ipc::Status::kOk && response.consumed, "Rime consumes input");
-    }
-    Expect(response.snapshot.preedit == L"ni'hao" && !response.snapshot.candidates.empty() &&
-               response.snapshot.candidates.front().text == L"你好" && response.dictionary_epoch != 0,
-           "candidate binding uses actual Rime snapshot and diagnostic epoch, never Stub");
-    return response;
-  };
-  const ContextRequestSnapshot field{
-      .field_token = {0x4649454c44, 1}, .field_epoch = 1, .edit_revision = 1,
-      .selection_start_utf16 = 2, .selection_end_utf16 = 2,
-      .privacy = ContextPrivacy::ordinary, .identity_verified = true, .fresh_read_ok = true};
-  const auto now = ContextResponseBinding::TimePoint{} + std::chrono::seconds(1);
-  ContextResponseBinding binding({0x42494e44, 1});
-  const auto begin = [&](const ipc::Response& candidates) {
-    const auto ticket = binding.Begin(field, u"汽车", last_request, candidates,
-                                      now, now + std::chrono::seconds(30));
-    Expect(ticket.has_value(), "actual Rime metadata starts a synthetic-field binding");
-    return *ticket;
-  };
-  const auto accept = [&](const ContextRequestTicket& ticket, const ipc::Response& state) {
-    return binding.TryAccept(ticket, field, u"汽车", last_request, state,
-                             now + std::chrono::seconds(1));
-  };
-
-  const auto candidates = type(created.session_id);
-  auto ticket = begin(candidates);
-  auto state = send(created.session_id, Command::kGetSessionState);
-  Expect(state.dictionary_epoch == candidates.dictionary_epoch &&
-             state.input_revision == candidates.input_revision &&
-             state.candidate_revision == candidates.candidate_revision &&
-             state.snapshot.empty() && state.snapshot.candidates.empty() && accept(ticket, state),
-         "fresh state query accepts unchanged real Rime metadata without lazy re-evaluation");
-  state = send(created.session_id, Command::kGetSessionState);
-  Expect(state.dictionary_epoch == candidates.dictionary_epoch &&
-             state.candidate_revision == candidates.candidate_revision,
-         "repeated state queries do not advance engine or candidate revisions");
-
-  auto updated = send(created.session_id, Command::kSetCandidatePageSize, 7);
-  ticket = begin(updated);
-  static_cast<void>(type(peer.session_id));
-  const auto learned = send(peer.session_id, Command::kSelectCandidate, 0);
-  Expect(learned.status == ipc::Status::kOk && learned.consumed && learned.commit == L"你好",
-         "peer performs a real Rime selection through SessionHost");
-  state = send(created.session_id, Command::kGetSessionState);
-  Expect(state.input_revision == updated.input_revision &&
-             state.candidate_revision == updated.candidate_revision &&
-             state.dictionary_epoch > updated.dictionary_epoch && !accept(ticket, state),
-         "peer learning rejects A's result despite unchanged A input/candidate revisions and prefix");
-
-  updated = send(created.session_id, Command::kSetCandidatePageSize, 7);
-  ticket = begin(updated);
-  static_cast<void>(send(created.session_id, Command::kBackspace));
-  state = send(created.session_id, Command::kGetSessionState);
-  Expect(state.input_revision > updated.input_revision && !accept(ticket, state),
-         "real edit rejects delayed response even when field fixture stays unchanged");
-
-  updated = send(created.session_id, Command::kInputLetter, L'o');
-  ticket = begin(updated);
-  static_cast<void>(send(peer.session_id, Command::kCloseSession));
-  state = send(created.session_id, Command::kGetSessionState);
-  Expect(state.dictionary_epoch > updated.dictionary_epoch && !accept(ticket, state),
-         "peer destruction invalidates delayed dictionary-dependent work");
-  updated = send(created.session_id, Command::kSetCandidatePageSize, 7);
-  ticket = begin(updated);
-  static_cast<void>(send(created.session_id, Command::kCloseSession));
-  state = send(created.session_id, Command::kGetSessionState);
-  Expect(state.status == ipc::Status::kSessionNotFound && !accept(ticket, state),
-         "closed source session rejects delayed work instead of reusing cached state");
-  std::cout << "ziliu_rime_engine_tests: response binding OK (synthetic field, real Rime, codec)\n";
-}
-#endif
-
 }  // namespace
 
 int main(int argument_count, char* arguments[]) {
   Expect(argument_count > 0 && arguments[0] != nullptr,
          "Rime test executable path should be available");
-  // Validate isolation before initialization can touch a real profile. Each
-  // run gets a fresh dictionary; retain older runs for failure investigation.
-  const auto test_root = UserDataPath();
-  Expect(!test_root.empty(), "Rime tests require an isolated user-data directory");
-  const auto run_path = test_root /
-      (L"run-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64()));
-  std::error_code run_error;
-  std::filesystem::create_directories(test_root, run_error);
-  Expect(!run_error, "Rime test root should be creatable");
-  Expect(std::filesystem::create_directory(run_path, run_error) && !run_error,
-         "Rime test run must have a new unique directory");
-  Expect(SetEnvironmentVariableW(L"ZILIU_RIME_USER_DATA_DIR", run_path.c_str()) != FALSE,
-         "Rime test runtime must use its fresh isolated directory");
-  Expect(_putenv_s("ZILIU_RIME_USER_DATA_DIR", run_path.string().c_str()) == 0 &&
-             UserDataPath() == run_path,
-         "CRT fixture readers must use the same fresh directory as the Windows runtime");
-  const std::string_view test_mode = argument_count > 1 ? arguments[1] : "";
-  Expect(test_mode.empty() || test_mode == "--user-lua-file" || test_mode == "--user-lua-dir" ||
-             test_mode == "--user-lua-self-remove" || test_mode == "--dictionary-epoch" ||
-             test_mode == "--response-binding" || test_mode == "--lua-search-env" ||
-             test_mode == "--user-overlay" || test_mode == "--user-schema" ||
-             test_mode == "--preexisting-cache" || test_mode == "--fresh-profile",
-         "test mode must be one of the declared isolation cases");
-#if ZILIU_RIME_EPOCH_DIAGNOSTIC_TEST == 1
-  Expect(!test_mode.empty(),
-         "the diagnostic executable must be invoked with an explicit diagnostic mode");
-#else
-  Expect(test_mode.empty(),
-         "the production executable only accepts its full ordinary regression mode");
-#endif
-  if (test_mode == "--user-lua-file") {
-    std::ofstream inert_script(run_path / "rime.lua");
-    inert_script << "-- inert test-only user override\n";
-    Expect(inert_script.good(), "inert user Lua fixture must be written");
-  } else if (test_mode == "--user-lua-dir") {
-    Expect(std::filesystem::create_directory(run_path / "lua", run_error) && !run_error,
-           "empty user Lua directory fixture must be created");
-  } else if (test_mode == "--user-lua-self-remove") {
-    std::ofstream self_removing_script(run_path / "rime.lua");
-    self_removing_script << "local source = debug.getinfo(1, 'S').source\n"
-                            "assert(source:sub(1, 1) == '@')\n"
-                            "assert(os.remove(source:sub(2)))\n";
-    Expect(self_removing_script.good(), "self-removing user Lua fixture must be written");
-  } else if (test_mode == "--lua-search-env") {
-    // Process-local only; double separator preserves normal Lua search defaults.
-    Expect(SetEnvironmentVariableW(L"LUA_PATH", L";;") != FALSE &&
-               _putenv_s("LUA_PATH", ";;") == 0,
-           "isolated diagnostic process should expose an unsupported Lua search override");
-  }
   const auto overlay_timestamps =
-      test_mode == "--fresh-profile"
-          ? std::vector<std::pair<std::filesystem::path, std::filesystem::file_time_type>>{}
-          : PrepareUnchangedOverlays(std::filesystem::absolute(arguments[0]));
-  if (test_mode == "--user-overlay") {
-    std::ofstream overlay(run_path / "rime_ice.custom.yaml", std::ios::app | std::ios::binary);
-    overlay << "\n# isolated user customization: must survive startup\n";
-    Expect(overlay.good(), "user overlay fixture must be writable");
-  } else if (test_mode == "--user-schema") {
-    std::ofstream schema(run_path / "unused.custom.yaml");
-    schema << "patch: {}\n";
-    Expect(schema.good(), "user schema fixture must be writable");
-  } else if (test_mode == "--preexisting-cache") {
-    Expect(std::filesystem::create_directory(run_path / "build", run_error) && !run_error,
-           "existing incomplete cache fixture must be created");
-    // It is safe for ordinary Rime to regenerate this cache. The diagnostic
-    // admission must still remember the incomplete startup state afterward.
-    std::ofstream cache(run_path / "build" / "default.yaml");
-    cache << "config_version: stale-test-cache\n";
-    Expect(cache.good(), "existing incomplete cache fixture must be writable");
-  }
-#if ZILIU_RIME_EPOCH_DIAGNOSTIC_TEST == 1
-  const auto executable_directory = std::filesystem::absolute(arguments[0]).parent_path();
-  const auto source_profile = ziliu::broker::CheckRimeSourceProfile(
-      executable_directory / L"rime.dll", executable_directory / L"data" / L"rime",
-      ziliu::broker::kPinnedRimeSourceProfile);
-  Expect(source_profile.status == ziliu::broker::RimeSourceProfileStatus::kVerifiedSourceFiles &&
-             source_profile.file_count == ziliu::broker::kPinnedRimeSourceProfile.file_count,
-         "diagnostic Rime tests require the independently pinned DLL and shared source profile");
-#endif
+      PrepareUnchangedOverlays(std::filesystem::absolute(arguments[0]));
   auto engine = ziliu::broker::CreateEngine();
-#if ZILIU_RIME_EPOCH_DIAGNOSTIC_TEST == 1
-  if (test_mode == "--dictionary-epoch" || test_mode == "--response-binding" ||
-      test_mode == "--fresh-profile") {
-    const auto compiled = ziliu::broker::CheckRimeCompiledProfile(
-        run_path / "build", ziliu::broker::kPinnedRimeCompiledProfile);
-    if (compiled.status != ziliu::broker::RimeCompiledProfileStatus::kVerifiedCompiledFiles) {
-      std::cerr << "Compiled profile status=" << static_cast<int>(compiled.status)
-                << " files=" << compiled.file_count << " sha256=" << compiled.data_sha256 << '\n';
-    }
-    Expect(compiled.status == ziliu::broker::RimeCompiledProfileStatus::kVerifiedCompiledFiles,
-           "fresh fixed-official cache must match independently pinned normalized bytes");
-  }
-  if (test_mode == "--user-overlay") {
-    std::ifstream overlay(run_path / "rime_ice.custom.yaml", std::ios::binary);
-    const std::string contents((std::istreambuf_iterator<char>(overlay)), {});
-    Expect(contents.ends_with("\n# isolated user customization: must survive startup\n"),
-           "startup must preserve the unsupported user overlay without rewriting it");
-  } else if (test_mode == "--user-schema") {
-    std::ifstream schema(run_path / "unused.custom.yaml", std::ios::binary);
-    const std::string contents((std::istreambuf_iterator<char>(schema)), {});
-    Expect(contents == "patch: {}\n" || contents == "patch: {}\r\n",
-           "startup must preserve the unsupported user schema");
-  }
-  if (test_mode == "--response-binding") {
-    Expect(engine != nullptr, "Rime response-binding fixture requires a real engine");
-    TestRimeResponseBinding(std::move(engine));
-    return EXIT_SUCCESS;
-  }
-#endif
-#if ZILIU_RIME_EPOCH_DIAGNOSTIC_TEST == 0
-  Expect(engine != nullptr && engine->DictionaryEpoch() == 0,
-         "production Rime initialization must not admit dictionary metadata");
-#endif
-  if (test_mode == "--dictionary-epoch" || test_mode == "--fresh-profile") {
-    Expect(engine != nullptr, "ordinary Rime session should open for epoch acceptance");
-    for (const auto& [overlay, expected_timestamp] : overlay_timestamps) {
-      std::error_code file_error;
-      const auto actual_timestamp = std::filesystem::last_write_time(overlay, file_error);
-      Expect(!file_error && actual_timestamp == expected_timestamp,
-             "an unchanged Rime overlay should not be rewritten during cold start");
-    }
-    engine->SetCandidatePageSize(7);
-    for (const wchar_t letter : std::wstring_view(L"nihao")) {
-      Expect(engine->ProcessLetter(letter), "Rime should consume epoch acceptance input");
-    }
-    const auto initial_snapshot = engine->Snapshot();
-    Expect(initial_snapshot.preedit == L"ni'hao" && initial_snapshot.candidates.size() == 7 &&
-               initial_snapshot.candidates.front().text == L"你好",
-           "the fresh ordinary session should provide real Rime candidates");
-    const auto initial_epoch = engine->DictionaryEpoch();
-    Expect(initial_epoch != 0 && engine->DictionaryEpoch() == initial_epoch,
-           "quiescent bundled Rime has a nonmutating generation read");
-    const auto versioned = engine->SnapshotWithDictionaryEpoch();
-    Expect(versioned.dictionary_epoch > initial_epoch &&
-               versioned.dictionary_epoch == engine->DictionaryEpoch() &&
-               versioned.snapshot.preedit == initial_snapshot.preedit &&
-               versioned.snapshot.candidates == initial_snapshot.candidates,
-           "lazy Rime snapshot and completed epoch must be captured together");
-    auto peer = ziliu::broker::CreateEngine();
-    Expect(peer != nullptr && peer->DictionaryEpoch() == engine->DictionaryEpoch() &&
-               engine->DictionaryEpoch() > versioned.dictionary_epoch,
-           "creating a second session advances the same global Rime generation");
-    const auto before_peer_reset = engine->DictionaryEpoch();
-    peer->Reset();
-    Expect(engine->DictionaryEpoch() > before_peer_reset &&
-               peer->DictionaryEpoch() == engine->DictionaryEpoch(),
-           "another session's operation invalidates old dictionary metadata");
-    const auto before_peer_destroy = engine->DictionaryEpoch();
-    peer.reset();
-    Expect(engine->DictionaryEpoch() > before_peer_destroy,
-           "session destruction cannot flush learning without retiring the old generation");
-
-    engine->Reset();
-    for (const wchar_t letter : std::wstring_view(L"nihao")) {
-      Expect(engine->ProcessLetter(letter), "Rime should consume learning acceptance input");
-    }
-    const auto learning_snapshot = engine->Snapshot();
-    Expect(!learning_snapshot.candidates.empty() &&
-               learning_snapshot.candidates.front().text == L"你好",
-           "fresh ordinary session should rank 你好 first for deterministic learning");
-    const auto before_learning = engine->DictionaryEpoch();
-    Expect(before_learning != 0, "learning starts from a known positive generation");
-    Expect(engine->Select(0) == ziliu::core::SelectionResult{true, L"你好"},
-           "ordinary Rime session should select 你好 for learning acceptance");
-    const auto after_learning = engine->DictionaryEpoch();
-    Expect(after_learning != 0 && after_learning > before_learning,
-           "real 你好 selection advances a known-positive dictionary generation");
-
-    const auto module = GetModuleHandleW(L"rime.dll");
-    Expect(module != nullptr, "real Rime module must remain loaded for deployment test");
-    using GetApi = RimeApi*(__cdecl*)();
-    const auto procedure = GetProcAddress(module, "rime_get_api");
-    Expect(procedure != nullptr, "test should use the same published Rime API");
-    auto* api = std::bit_cast<GetApi>(procedure)();
-    engine.reset();
-    Expect(api->start_maintenance(True) != False, "isolated full-check deployment should start");
-    api->join_maintenance_thread();
-    engine = ziliu::broker::CreateEngine();
-    Expect(engine != nullptr && engine->DictionaryEpoch() == 0,
-           "a post-startup deployment must permanently invalidate epoch, even after join");
-    for (const wchar_t letter : std::wstring_view(L"nihao")) {
-      Expect(engine->ProcessLetter(letter), "ordinary Rime input survives metadata invalidation");
-    }
-    const auto after_deploy = engine->SnapshotWithDictionaryEpoch();
-    Expect(after_deploy.dictionary_epoch == 0 && after_deploy.snapshot.preedit == L"ni'hao" &&
-               after_deploy.snapshot.candidates.size() > 2,
-           "metadata invalidation must not disable real candidates or silently switch to Stub");
-    engine->Reset();
-    Expect(engine->DictionaryEpoch() == 0,
-           "later synchronous calls cannot revive deployment epoch");
-    std::cout << "ziliu_rime_engine_tests: dictionary epoch OK\n";
-    return EXIT_SUCCESS;
-  }
-  if (!test_mode.empty()) {
-    Expect(engine != nullptr && engine->DictionaryEpoch() == 0,
-           "user Lua extension surface must disable certified dictionary metadata");
-    if (test_mode == "--user-lua-self-remove") {
-      Expect(!std::filesystem::exists(run_path / "rime.lua"),
-             "self-removing Lua override must be vetoed before initialize can execute it");
-    }
-    for (const wchar_t letter : std::wstring_view(L"nihao")) {
-      Expect(engine->ProcessLetter(letter), "user override veto must not disable ordinary input");
-    }
-    const auto plain = engine->SnapshotWithDictionaryEpoch();
-    Expect(plain.dictionary_epoch == 0 && plain.snapshot.preedit == L"ni'hao" &&
-               plain.snapshot.candidates.size() > 2,
-           "user override veto preserves real Rime candidates, not Stub fallback");
-    // Rejection must preserve actual user-dictionary learning, not just input.
-    engine->Reset();
-    const auto type_shi = [&] {
-      for (const wchar_t key : std::wstring_view(L"shi")) {
-        Expect(engine->ProcessLetter(key), "ordinary learning input survives metadata veto");
-      }
-    };
-    type_shi();
-    const auto before = engine->Snapshot();
-    Expect(before.candidates.size() > 5, "learning veto case requires nonfirst candidates");
-    const auto learned = before.candidates[5].text;
-    engine->Reset();
-    for (int attempt = 0; attempt < 8; ++attempt) {
-      type_shi();
-      const auto page = engine->Snapshot();
-      const auto selected = std::ranges::find_if(page.candidates, [&](const auto& candidate) {
-        return candidate.text == learned;
-      });
-      Expect(selected != page.candidates.end(), "learning target remains available");
-      Expect(engine->Select(static_cast<std::size_t>(selected - page.candidates.begin())).consumed,
-             "ordinary user learning selections must remain consumed");
-    }
-    type_shi();
-    const auto after = engine->SnapshotWithDictionaryEpoch();
-    const auto promoted = std::ranges::find_if(after.snapshot.candidates, [&](const auto& candidate) {
-      return candidate.text == learned;
-    });
-    Expect(promoted != after.snapshot.candidates.end() &&
-               static_cast<std::size_t>(promoted - after.snapshot.candidates.begin()) < 5 &&
-               after.dictionary_epoch == 0 && engine->DictionaryEpoch() == 0,
-           "learning must promote the chosen word without reviving contextual metadata");
-    std::cout << "ziliu_rime_engine_tests: user override veto OK\n";
-    return EXIT_SUCCESS;
-  }
   for (const auto& [overlay, expected_timestamp] : overlay_timestamps) {
     std::error_code file_error;
     const auto actual_timestamp = std::filesystem::last_write_time(overlay, file_error);
@@ -554,13 +196,6 @@ int main(int argument_count, char* arguments[]) {
   Expect(recovery_snapshot.candidates.size() == 7 &&
              recovery_snapshot.candidates.front().text == L"你好",
          "the recovery build must use real Rime candidates, not the two-word Stub");
-#if ZILIU_RIME_EPOCH_DIAGNOSTIC_TEST == 0
-  const auto production_recovery = engine->SnapshotWithDictionaryEpoch();
-  Expect(engine->DictionaryEpoch() == 0 && production_recovery.dictionary_epoch == 0 &&
-             production_recovery.snapshot.preedit == recovery_snapshot.preedit &&
-             production_recovery.snapshot.candidates == recovery_snapshot.candidates,
-         "production scalar and paired epochs stay unavailable with real reopened Rime candidates");
-#endif
   engine->Reset();
 
   // Conversion must operate on words, not a single-character replacement map.
@@ -709,7 +344,6 @@ int main(int argument_count, char* arguments[]) {
   };
   type_spelling(L"shi");
   const auto learning_baseline = engine->Snapshot();
-  const auto before_learning_epoch = engine->DictionaryEpoch();
   Expect(learning_baseline.candidates.size() >= 4,
          "Rime should expose enough candidates for a learning test");
   const std::size_t learned_candidate_index =
@@ -733,16 +367,6 @@ int main(int argument_count, char* arguments[]) {
   }
   type_spelling(L"shi");
   const auto learned_snapshot = engine->Snapshot();
-  const auto after_learning_epoch = engine->DictionaryEpoch();
-#if ZILIU_RIME_EPOCH_DIAGNOSTIC_TEST == 0
-  const auto production_learning = engine->SnapshotWithDictionaryEpoch();
-  Expect(after_learning_epoch == 0 && production_learning.dictionary_epoch == 0 &&
-             production_learning.snapshot.candidates == learned_snapshot.candidates,
-         "production scalar and paired epochs stay unavailable after real Rime learning");
-#endif
-  Expect(after_learning_epoch == 0 ||
-             (before_learning_epoch != 0 && after_learning_epoch > before_learning_epoch),
-         "learning either advances a known generation or conservatively reports unavailable");
   const auto learned_position =
       std::ranges::find_if(learned_snapshot.candidates, [&learned_candidate](const auto& item) {
         return item.text == learned_candidate;
