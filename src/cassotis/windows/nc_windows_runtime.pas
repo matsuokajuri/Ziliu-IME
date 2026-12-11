@@ -25,7 +25,6 @@ const
     c_load_library_search_dll_load_dir = $00000100;
     c_load_library_search_system32 = $00000800;
     c_sha256_block_size = 64 * 1024;
-    c_min_host_memory = QWord(8) shl 30;
 
 type
     TBCryptHandle = Pointer;
@@ -35,12 +34,6 @@ type
       A process-commit limit is stricter than a resident-memory target. }
     {$push}
     {$packrecords c}
-    TNativeMemoryStatus = record
-        length, load: DWORD;
-        total_phys, available_phys, total_page_file, available_page_file,
-            total_virtual, available_virtual, available_extended_virtual: QWord;
-    end;
-
     TJobBasicLimits = record
         process_user_time, job_user_time: Int64;
         flags: DWORD;
@@ -57,8 +50,6 @@ type
     end;
     {$pop}
 
-function nc_memory_status(var status: TNativeMemoryStatus): BOOL; stdcall;
-    external 'kernel32.dll' name 'GlobalMemoryStatusEx';
 function nc_job_create(attributes: Pointer; name: PWideChar): THandle; stdcall;
     external 'kernel32.dll' name 'CreateJobObjectW';
 function nc_job_set_info(job: THandle; info_class: DWORD; info: Pointer;
@@ -66,8 +57,6 @@ function nc_job_set_info(job: THandle; info_class: DWORD; info: Pointer;
     external 'kernel32.dll' name 'SetInformationJobObject';
 function nc_job_assign(job, process: THandle): BOOL; stdcall;
     external 'kernel32.dll' name 'AssignProcessToJobObject';
-function nc_affinity_get(process: THandle; process_mask, system_mask: PPtrUInt): BOOL;
-    stdcall; external 'kernel32.dll' name 'GetProcessAffinityMask';
 
 function BCryptOpenAlgorithmProvider(out algorithm: TBCryptHandle;
     algorithm_id, implementation_name: PWideChar; flags: ULONG): TNtStatus;
@@ -180,33 +169,13 @@ begin
 end;
 
 procedure nc_set_runtime_cpu_budget;
+{ Production policy: no free-memory admission gate and no CPU affinity cap.
+  The language model picks its own thread count (upstream default). Only a
+  hard per-process commit limit protects the machine from a runaway host. }
 var
-    memory: TNativeMemoryStatus;
-    process_mask, system_mask, chosen, bit: PtrUInt;
-    index, count: Integer;
     job: THandle;
     limits: TJobLimits;
 begin
-    FillChar(memory, SizeOf(memory), 0);
-    memory.length := SizeOf(memory);
-    if (not nc_memory_status(memory)) or
-        (memory.available_phys < c_min_host_memory) then
-        raise Exception.Create('Admission requires at least 8 GiB of available physical memory');
-    if not nc_affinity_get(GetCurrentProcess, @process_mask, @system_mask) then
-        raise Exception.Create('Unable to inspect process CPU affinity');
-    chosen := 0;
-    count := 0;
-    for index := 0 to (SizeOf(PtrUInt) * 8) - 1 do
-    begin
-        bit := PtrUInt(1) shl index;
-        if (process_mask and bit) = 0 then Continue;
-        chosen := chosen or bit;
-        Inc(count);
-        if count = 2 then Break;
-    end;
-    if (count = 0) or not SetProcessAffinityMask(GetCurrentProcess, chosen) then
-        raise Exception.Create('Unable to cap host CPU affinity');
-
     job := nc_job_create(nil, nil);
     if job = 0 then raise Exception.Create('Unable to create isolated host memory job');
     try

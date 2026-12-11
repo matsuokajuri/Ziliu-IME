@@ -89,16 +89,8 @@ end;
 
 # Synchronous initialization makes the first PONG require both full models.
 # Do not change scorer logic, ranking parameters, timeouts, or dictionaries.
-Update-Pascal $charLm @"
-    Result := nc_available_cpu_count;
-    if Result < 1 then Result := 1;
-    // Bound x86 worker synchronization without starving the shared 150M model.
-    // Explicit diagnostic thread counts still bypass this production default.
-    if Result > c_max_threads then Result := c_max_threads;
-"@ @"
-    Result := 2;
-    if Result > c_max_threads then Result := c_max_threads;
-"@
+# Thread count: keep the upstream default (available CPUs, capped by
+# c_max_threads). A fixed 2-thread budget was only a test-VM resource limit.
 Update-Pascal $service '    nc_shortcut;' '    nc_shortcut, nc_windows_runtime;'
 Update-Pascal $service '    char_lm_host: TncCharLmHost;' "    char_lm_host: TncCharLmHost;`n    repair_host: TncLmRepairHost;"
 Update-Pascal $service @"
@@ -116,7 +108,7 @@ Update-Pascal $service @"
     char_lm_host := TncCharLmHost.Create(runtime_directory, True);
     FCharLm := char_lm_host;
 "@ @"
-    char_lm_host := TncCharLmHost.Create(runtime_directory, False, 2);
+    char_lm_host := TncCharLmHost.Create(runtime_directory, False, 0);
     FCharLm := char_lm_host;
     if not char_lm_host.char_lm_ready then
         raise Exception.Create('Native character LM initialization failed');
