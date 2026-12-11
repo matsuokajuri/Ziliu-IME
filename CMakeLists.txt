@@ -54,6 +54,7 @@ endif()
 add_subdirectory(src/settings)
 add_subdirectory(tools/register)
 add_subdirectory(tools/usage-stats)
+add_subdirectory(tools/eval)
 
 if(ZILIU_BUILD_TESTS)
   include(CTest)

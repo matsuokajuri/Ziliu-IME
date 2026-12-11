@@ -1,0 +1,11 @@
+# Development tool: first-choice hit rate on data/eval. Not part of the package.
+add_executable(ZiliuEval eval_main.cpp)
+target_link_libraries(ZiliuEval PRIVATE ziliu_core ziliu_broker_engine)
+target_compile_definitions(ZiliuEval PRIVATE ZILIU_EVAL_RIME=1)
+add_dependencies(ZiliuEval ZiliuBroker)
+if(ZILIU_ENABLE_CASSOTIS)
+  target_link_libraries(ZiliuEval PRIVATE ziliu_cassotis_engine)
+  target_compile_definitions(ZiliuEval PRIVATE ZILIU_EVAL_CASSOTIS=1)
+  add_dependencies(ZiliuEval ziliu_stage_cassotis_runtime)
+endif()
+ziliu_configure_target(ZiliuEval)

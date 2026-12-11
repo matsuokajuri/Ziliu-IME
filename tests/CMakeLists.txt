@@ -138,3 +138,9 @@ add_test(NAME ziliu_usage_store_tests
          COMMAND ziliu_usage_store_tests "${CMAKE_BINARY_DIR}/test-state/usage-store")
 set_tests_properties(ziliu_usage_store_tests PROPERTIES TIMEOUT 30)
 
+# The evaluation set must stay loadable; the stub run checks the tool itself,
+# not ranking quality (see scripts/run-eval.ps1 for engine baselines).
+add_test(NAME ziliu_eval_case_file
+         COMMAND ZiliuEval --engine stub --cases "${PROJECT_SOURCE_DIR}/data/eval/ziliu-eval-v1.tsv"
+                 --state "${CMAKE_BINARY_DIR}/test-state/eval")
+set_tests_properties(ziliu_eval_case_file PROPERTIES TIMEOUT 30)

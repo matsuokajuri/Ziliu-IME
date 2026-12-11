@@ -1,0 +1,182 @@
+# Ziliu evaluation set v1 (fixed). One case per line: id, category, left context,
+# pinyin (a-z, ' separates syllables), expected first candidate. UTF-8, tabs.
+# Measured with tools/eval (ZiliuEval) via scripts/run-eval.ps1: top-1 hit rate.
+# Rules: never edit v1 cases (add a v2 file instead, so scores stay comparable);
+# do not add dictionary entries or rules just to pass a listed case; this is a
+# development benchmark, not the independent acceptance set in docs/CASSOTIS.md.
+id	category	left_context	pinyin	expected
+w01	word		nihao	你好
+w02	word		women	我们
+w03	word		shijian	时间
+w04	word		zhongguo	中国
+w05	word		diannao	电脑
+w06	word		shouji	手机
+w07	word		pengyou	朋友
+w08	word		gongzuo	工作
+w09	word		xuexi	学习
+w10	word		wenti	问题
+w11	word		keyi	可以
+w12	word		xianzai	现在
+w13	word		yinwei	因为
+w14	word		suoyi	所以
+w15	word		ruguo	如果
+w16	word		meiyou	没有
+w17	word		zhidao	知道
+w18	word		xihuan	喜欢
+w19	word		jintian	今天
+w20	word		mingtian	明天
+w21	word		zuotian	昨天
+w22	word		shenme	什么
+w23	word		zenme	怎么
+w24	word		weishenme	为什么
+w25	word		dajia	大家
+w26	word		laoshi	老师
+w27	word		xuesheng	学生
+w28	word		yiyuan	医院
+w29	word		fangjian	房间
+w30	word		chifan	吃饭
+w31	word		shuijiao	睡觉
+w32	word		kaishi	开始
+w33	word		jieshu	结束
+w34	word		xiexie	谢谢
+w35	word		duibuqi	对不起
+w36	word		meiguanxi	没关系
+w37	word		kafei	咖啡
+w38	word		tianqi	天气
+w39	word		huoche	火车
+w40	word		feiji	飞机
+w41	word		shanghai	上海
+w42	word		dianhua	电话
+w43	word		wanshang	晚上
+w44	word		zaoshang	早上
+w45	word		yinyue	音乐
+w46	word		dianying	电影
+w47	word		xi'an	西安
+w48	word		fang'an	方案
+p01	phrase		yiqieshunli	一切顺利
+p02	phrase		shengrikuaile	生日快乐
+p03	phrase		xinniankuaile	新年快乐
+p04	phrase		zhuyianquan	注意安全
+p05	phrase		bukeneng	不可能
+p06	phrase		meiwenti	没问题
+p07	phrase		haojiubujian	好久不见
+p08	phrase		yilushunfeng	一路顺风
+p09	phrase		shishiqiushi	实事求是
+p10	phrase		zixingche	自行车
+p11	phrase		tushuguan	图书馆
+p12	phrase		huochezhan	火车站
+p13	phrase		chuzuche	出租车
+p14	phrase		gaosugonglu	高速公路
+p15	phrase		zhonghuarenmingongheguo	中华人民共和国
+p16	phrase		dianshiju	电视剧
+p17	phrase		bangongshi	办公室
+p18	phrase		yinhangka	银行卡
+p19	phrase		shoujihao	手机号
+p20	phrase		huanyingguanglin	欢迎光临
+s01	sentence		jintiantianqihenhao	今天天气很好
+s02	sentence		womenyiqiquchifanba	我们一起去吃饭吧
+s03	sentence		nijintianyoukongma	你今天有空吗
+s04	sentence		woxianzaizaigongsi	我现在在公司
+s05	sentence		mingtianjian	明天见
+s06	sentence		zhegewentihenjiandan	这个问题很简单
+s07	sentence		qingnishaodengyixia	请你稍等一下
+s08	sentence		woyijingdaole	我已经到了
+s09	sentence		nichifanlema	你吃饭了吗
+s10	sentence		wohenxihuanzhegedianying	我很喜欢这个电影
+s11	sentence		tamenzhengzaikaihui	他们正在开会
+s12	sentence		zhebenshufeichangyouyisi	这本书非常有意思
+s13	sentence		woxiangmaiyigexinshouji	我想买一个新手机
+s14	sentence		qingbawenjianfageiwo	请把文件发给我
+s15	sentence		zhegeduoshaoqian	这个多少钱
+s16	sentence		woyaoqujichang	我要去机场
+s17	sentence		jintianwanshangqukandianying	今天晚上去看电影
+s18	sentence		shijianbuzaole	时间不早了
+s19	sentence		zhuninyiqieshunli	祝您一切顺利
+s20	sentence		xiexienidebangzhu	谢谢你的帮助
+s21	sentence		womenmingtianzaitaolun	我们明天再讨论
+s22	sentence		zhegefanganhaixuyaoxiugai	这个方案还需要修改
+s23	sentence		woyijingbadaimatijiaole	我已经把代码提交了
+s24	sentence		qingdajiazhunshicanjia	请大家准时参加
+s25	sentence		jintianshixingqiliu	今天是星期六
+c01	context	我的汽车快没油了，得先去加满	youxiang	油箱
+c02	context	请把合同扫描后发到我的电子	youxiang	邮箱
+c03	context	化学课上我们做了一个	shiyan	实验
+c04	context	他终于兑现了当年的	shiyan	誓言
+c05	context	每个公民都有受教育的	quanli	权利
+c06	context	他不应该滥用手中的	quanli	权力
+c07	context	高考结束以后要认真填报	zhiyuan	志愿
+c08	context	这家公司今年又招聘了一批新	zhiyuan	职员
+c09	context	数学考试之前要背很多	gongshi	公式
+c10	context	录取名单已经在学校网站上	gongshi	公示
+c11	context	你的意见我完全	tongyi	同意
+c12	context	秦始皇完成了全国的	tongyi	统一
+c13	context	当前国际经济	xingshi	形势
+c14	context	这次比赛采用淘汰赛的	xingshi	形式
+c15	context	他是我们部门新来的	jingli	经理
+c16	context	她有十年的海外工作	jingli	经历
+c17	context	这个计划完全不符合	shiji	实际
+c18	context	人类已经进入了二十一	shiji	世纪
+c19	context	警方正在调查事故发生的	yuanyin	原因
+c20	context	汉语拼音里的a、o、e都是	yuanyin	元音
+m01	modern		rengongzhineng	人工智能
+m02	modern		shurufa	输入法
+m03	modern		weixin	微信
+m04	modern		zhifubao	支付宝
+m05	modern		hulianwang	互联网
+m06	modern		yunjisuan	云计算
+m07	modern		dashuju	大数据
+m08	modern		shujuku	数据库
+m09	modern		ruanjian	软件
+m10	modern		chengxu	程序
+m11	modern		wangzhan	网站
+m12	modern		xiazai	下载
+m13	modern		shangchuan	上传
+m14	modern		mima	密码
+m15	modern		zhanghao	账号
+m16	modern		erweima	二维码
+m17	modern		waimai	外卖
+m18	modern		kuaidi	快递
+h01	hard		tadeyijianhenyouyiyi	他的意见很有意义
+h02	hard		zhegeshiyanjieguobiaoming	这个实验结果表明
+h03	hard		womenyaojianchiyuanze	我们要坚持原则
+h04	hard		qingzaijiezhiriqiqianjiaofei	请在截止日期前缴费
+h05	hard		zhejianshiqingyoudianfuza	这件事情有点复杂
+h06	hard		gongsijuedingkuodashengchanguimo	公司决定扩大生产规模
+h07	hard		zhechangbisaidejieguochuhuyiliao	这场比赛的结果出乎意料
+h08	hard		yinweixiayubisaituichile	因为下雨比赛推迟了
+h09	hard		qingbaxiaoxitongzhidaogeweitongshi	请把消息通知到各位同事
+h10	hard		wozhengzaixiugaixiangmujihuashu	我正在修改项目计划书
+h11	hard		tazuijinzaiyanjiujiqixuexi	他最近在研究机器学习
+h12	hard		zhegemoxingyongletidutishengshu	这个模型用了梯度提升树
+h13	hard		shenjingwangluodexunliansudu	神经网络的训练速度
+h14	hard		qingzhuyibaohugerenyinsi	请注意保护个人隐私
+h15	hard		zhebuxiaoshuodejiegouhenqiaomiao	这部小说的结构很巧妙
+h16	hard		wangyangbulaoweishibuwan	亡羊补牢为时不晚
+h17	hard		kezhouqiujian	刻舟求剑
+h18	hard		chuanzaofuhui	穿凿附会
+h19	hard		baogaoliyouyixieshujuxuyaohedui	报告里有一些数据需要核对
+h20	hard		zheshizhengquedexuanze	这是正确的选择
+h21	hard		qingshuruyanzhengma	请输入验证码
+h22	hard		zhegegongshiyouyigecuowu	这个公式有一个错误
+h23	hard		gongsimingtiankaihui	公司明天开会
+h24	hard		womenxuyaogengduodeshijian	我们需要更多的时间
+h25	hard		qianmianyouyigeshizilukou	前面有一个十字路口
+h26	hard		shiyueyihaoshiguoqingjie	十月一号是国庆节
+h27	hard		tamaileliangjinpingguo	他买了两斤苹果
+h28	hard		zhezuogulaodejianzhu	这座古老的建筑
+h29	hard		yuangongfulidaiyuhenhao	员工福利待遇很好
+h30	hard		zhegesuanfadeshijianfuzadu	这个算法的时间复杂度
+c21	context	我们在三楼的	jiaoshi	教室
+c22	context	她是一名中学	jiaoshi	教师
+c23	context	这件事有很重要的	yiyi	意义
+c24	context	我对这个结论有	yiyi	异议
+c25	context	我最喜欢的科目是	shuxue	数学
+c26	context	病人失血过多需要紧急	shuxue	输血
+c27	context	做人一定要	chengshi	诚实
+c28	context	这是一座美丽的	chengshi	城市
+c29	context	过马路的时候要	zhuyi	注意
+c30	context	你这个办法真是个好	zhuyi	主意
+c31	context	他为人非常	zhengzhi	正直
+c32	context	他对国际	zhengzhi	政治
+c33	context	我们班一共有四十个人，	qizhong	其中
+c34	context	下周就要	qizhongkaoshi	期中考试
