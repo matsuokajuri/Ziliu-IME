@@ -14,8 +14,7 @@
       "binaryDir": "${sourceDir}/build/windows-x64",
       "cacheVariables": {
         "CMAKE_POLICY_VERSION_MINIMUM": "3.5",
-        "ZILIU_BUILD_TESTS": "ON",
-        "ZILIU_ENABLE_RIME": "OFF"
+        "ZILIU_BUILD_TESTS": "ON"
       }
     }
   ],

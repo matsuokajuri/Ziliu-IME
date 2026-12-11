@@ -17,7 +17,6 @@ jobs:
           cmake -S . -B build/ci
           -G "Visual Studio 17 2022" -A x64
           -DZILIU_BUILD_TESTS=ON
-          -DZILIU_ENABLE_RIME=OFF
 
       - name: Build
         run: cmake --build build/ci --config Release --parallel

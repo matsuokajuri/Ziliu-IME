@@ -72,7 +72,7 @@ if not exist "!VC_TOOLS!\lib\x64\msvcrt.lib" (
 )
 
 cmake --fresh -S "%~dp0.." -B "!BUILD_DIR!" -G "NMake Makefiles" ^
-  -DCMAKE_BUILD_TYPE=!BUILD_CONFIG! -DZILIU_BUILD_TESTS=ON -DZILIU_ENABLE_RIME=ON ^
+  -DCMAKE_BUILD_TYPE=!BUILD_CONFIG! -DZILIU_BUILD_TESTS=ON ^
   "-DZILIU_DEPENDENCY_ROOT=!ZILIU_DEPENDENCY_ROOT!"
 if errorlevel 1 exit /b %errorlevel%
 

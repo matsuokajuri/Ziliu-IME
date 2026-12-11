@@ -25,7 +25,6 @@ if(MSVC)
 endif()
 
 option(ZILIU_BUILD_TESTS "Build Ziliu unit tests" ON)
-option(ZILIU_ENABLE_RIME "Build the librime adapter when the dependency is available" OFF)
 option(ZILIU_ENABLE_CASSOTIS "Build the experimental native Cassotis backend" OFF)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
