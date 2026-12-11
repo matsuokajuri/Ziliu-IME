@@ -72,6 +72,9 @@ ZiliuSettings.exe ── 配置文件/受版本控制的 Broker API
   用 DPAPI 加密后存放在只允许当前用户和 SYSTEM 访问的 `%LocalAppData%\Ziliu\UsageLog`，
   保留 6 个月。`ZiliuUsageStats.exe` 按需生成不含句子的月度统计，写入本机 Google Drive
   同步文件夹；字流程序本身不联网。见 [选词日志、统计与评测](USAGE-LOG.md)。
+- 每月更新（`ZiliuUpdate.exe`，计划任务 “Ziliu Monthly Update”）：本机重训言泉短词排序的个人增量、
+  拾取 Drive 里的用户词库补丁（纯数据），新旧版本对比验证通过后暂存；Broker 在用户空闲时停宿主换文件，
+  保留上一版可回滚。见 [每月自动更新](MONTHLY-UPDATE.md)。
 - 隐私分级：密码/PIN 输入范围和 TSF 禁用的上下文完全绕过输入法；声明 `IS_PRIVATE` 的输入框
   以及设置“高级 > 隐私程序”中列出的程序（`private_processes`，按文件名、不区分大小写）属于
   受限：照常输入，但不学习、不读前文；其余输入框（包括没有声明输入范围的）为普通。
