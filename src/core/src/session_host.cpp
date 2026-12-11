@@ -1,12 +1,77 @@
 #include "ziliu/core/session_host.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cwctype>
+#include <limits>
+#include <optional>
 #include <utility>
 
 namespace ziliu::core {
 
+namespace {
+
+std::uint32_t ClampToU32(std::uint64_t value) {
+  return static_cast<std::uint32_t>(
+      std::min<std::uint64_t>(value, std::numeric_limits<std::uint32_t>::max()));
+}
+
+}  // namespace
+
 SessionHost::SessionHost(EngineFactory engine_factory)
     : engine_factory_(std::move(engine_factory)) {}
+
+void SessionHost::SetUsageObserver(UsageObserver observer, MonotonicClock clock) {
+  usage_observer_ = std::move(observer);
+  clock_ = clock ? std::move(clock) : MonotonicClock([] {
+    return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                          std::chrono::steady_clock::now().time_since_epoch())
+                                          .count());
+  });
+}
+
+void SessionHost::TrackKey(Session& session, wchar_t key) {
+  if (!session.composing) {
+    session.composing = true;
+    ++session.composition;
+    session.keys.clear();
+    session.backspaces = 0;
+    session.page = 0;
+    session.left_context_length = std::exchange(session.pending_left_context_length, 0);
+    session.started_ms = clock_();
+  }
+  if (session.keys.size() < usage::kMaximumKeys) {
+    session.keys.push_back(key == L'\'' ? key : static_cast<wchar_t>(std::towlower(key)));
+  }
+}
+
+void SessionHost::Emit(std::uint64_t session_id, Session& session, usage::EventKind kind,
+                       const CompositionSnapshot& before, std::uint32_t index,
+                       std::wstring chosen, std::wstring commit, bool partial) {
+  usage::Event event;
+  event.session = session_id;
+  event.composition = session.composition;
+  event.kind = kind;
+  event.keys = session.keys;
+  event.preedit = before.preedit;
+  event.page = session.page;
+  event.index = index;
+  event.page_size = session.page_size;
+  event.chosen = std::move(chosen);
+  event.commit = std::move(commit);
+  event.partial = partial;
+  event.backspaces = session.backspaces;
+  event.left_context_length = session.left_context_length;
+  const auto now = clock_();
+  event.duration_ms = ClampToU32(now >= session.started_ms ? now - session.started_ms : 0);
+  event.traditional = session.traditional;
+  const auto count = std::min(before.candidates.size(), usage::kMaximumLoggedCandidates);
+  event.candidates.reserve(count);
+  for (std::size_t i = 0; i < count; ++i) {
+    event.candidates.push_back(before.candidates[i].text);
+  }
+  usage_observer_(std::move(event));
+}
 
 std::uint64_t SessionHost::CreateSession(bool restricted) {
   // Unsigned increment below can reach zero only after issuing UINT64_MAX.
@@ -71,6 +136,16 @@ ipc::Response SessionHost::Handle(const ipc::Request& request) {
     response.dictionary_epoch = engine.DictionaryEpoch();
     return response;
   }
+  const bool tracking = Tracking(session);
+  // A selection is reported after the engine has run, once it is known whether
+  // the composition continues (partial selection).
+  struct PendingSelection {
+    CompositionSnapshot before;
+    std::uint32_t index = 0;
+    std::wstring chosen;
+    std::wstring commit;
+  };
+  std::optional<PendingSelection> pending_selection;
   const auto advance_revisions = [&session](bool input_changed) {
     static_cast<void>(AdvanceSessionRevisions(&session.input_revision,
                                               &session.candidate_revision,
@@ -83,6 +158,12 @@ ipc::Response SessionHost::Handle(const ipc::Request& request) {
       return response;
     case ipc::Command::kReset:
       advance_revisions(true);
+      if (tracking && session.composing) {
+        const auto before = engine.Snapshot();
+        if (!before.empty()) {
+          Emit(request.session_id, session, usage::EventKind::kCancel, before, 0, {}, {}, false);
+        }
+      }
       engine.Reset();
       response.consumed = true;
       break;
@@ -95,20 +176,27 @@ ipc::Response SessionHost::Handle(const ipc::Request& request) {
       if (std::iswalpha(letter) != 0) {
         advance_revisions(true);
         response.consumed = engine.ProcessLetter(letter);
+        if (tracking && response.consumed) TrackKey(session, letter);
       }
       break;
     }
     case ipc::Command::kBackspace:
       advance_revisions(true);
       response.consumed = engine.Backspace();
+      if (tracking && response.consumed && session.composing) {
+        ++session.backspaces;
+        if (!session.keys.empty()) session.keys.pop_back();
+      }
       break;
     case ipc::Command::kPageUp:
       advance_revisions(false);
       response.consumed = engine.PageUp();
+      if (response.consumed && session.page > 0) --session.page;
       break;
     case ipc::Command::kPageDown:
       advance_revisions(false);
       response.consumed = engine.PageDown();
+      if (response.consumed) ++session.page;
       break;
     case ipc::Command::kSetCandidatePageSize:
       if (request.value == 0 || request.value > ipc::kMaximumCandidatesPerPage) {
@@ -117,6 +205,7 @@ ipc::Response SessionHost::Handle(const ipc::Request& request) {
       }
       advance_revisions(false);
       engine.SetCandidatePageSize(request.value);
+      session.page_size = request.value;
       response.consumed = true;
       break;
     case ipc::Command::kSetCandidateWindowPageCount:
@@ -131,6 +220,7 @@ ipc::Response SessionHost::Handle(const ipc::Request& request) {
     case ipc::Command::kSetTraditional:
       advance_revisions(false);
       engine.SetTraditional(request.value != 0);
+      session.traditional = request.value != 0;
       response.consumed = true;
       break;
     case ipc::Command::kSetChineseCandidatesOnly:
@@ -147,15 +237,27 @@ ipc::Response SessionHost::Handle(const ipc::Request& request) {
       }
       advance_revisions(false);
       engine.SetLeftContext(request.left_context);
+      // Only the length is kept for the usage log; the text is never stored.
+      session.pending_left_context_length = ClampToU32(request.left_context.size());
       response.consumed = true;
       break;
     case ipc::Command::kInputSeparator:
       advance_revisions(true);
       response.consumed = engine.ProcessSeparator();
+      if (tracking && response.consumed && session.composing) TrackKey(session, L'\'');
       break;
     case ipc::Command::kSelectCandidate: {
       advance_revisions(true);
+      std::optional<CompositionSnapshot> before;
+      if (tracking && session.composing) before = engine.Snapshot();
       auto selection = engine.Select(request.value);
+      if (before.has_value() && selection.consumed) {
+        std::wstring chosen = request.value < before->candidates.size()
+                                  ? before->candidates[request.value].text
+                                  : std::wstring();
+        pending_selection = PendingSelection{std::move(*before), request.value,
+                                             std::move(chosen), selection.commit};
+      }
       response.consumed = selection.consumed;
       response.commit = std::move(selection.commit);
       break;
@@ -179,6 +281,16 @@ ipc::Response SessionHost::Handle(const ipc::Request& request) {
   auto versioned = engine.SnapshotWithDictionaryEpoch();
   response.snapshot = std::move(versioned.snapshot);
   response.dictionary_epoch = versioned.dictionary_epoch;
+  if (tracking) {
+    const bool continues = !response.snapshot.empty();
+    if (pending_selection.has_value()) {
+      Emit(request.session_id, session, usage::EventKind::kSelect, pending_selection->before,
+           pending_selection->index, std::move(pending_selection->chosen),
+           std::move(pending_selection->commit), continues);
+      session.page = 0;
+    }
+    if (!continues) session.composing = false;
+  }
   return response;
 }
 

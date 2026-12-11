@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace ziliu::ipc {
@@ -34,6 +35,11 @@ class PipeServer final {
 
   PipeServer(const PipeServer&) = delete;
   PipeServer& operator=(const PipeServer&) = delete;
+
+  // Must be called before Run(); the observer runs on the serving thread.
+  void SetUsageObserver(core::SessionHost::UsageObserver observer) {
+    session_host_.SetUsageObserver(std::move(observer));
+  }
 
   [[nodiscard]] int Run();
   void Stop();

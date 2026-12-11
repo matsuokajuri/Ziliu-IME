@@ -97,6 +97,10 @@ struct Settings {
   // Program file names (e.g. "KeePassXC.exe") whose fields are always treated
   // as restricted: no left context, no learning. Matched case-insensitively.
   std::vector<std::string> private_processes;
+  // Local candidate-selection log for ranking improvements. Raw events stay
+  // encrypted on this machine; restricted fields and private programs are
+  // never logged. See docs/USAGE-LOG.md.
+  bool usage_log = true;
 
   bool operator==(const Settings&) const = default;
 };

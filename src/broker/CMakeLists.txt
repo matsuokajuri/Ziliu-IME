@@ -1,5 +1,12 @@
 add_library(ziliu_broker_engine STATIC src/rime_engine.cpp)
 
+# Raw usage log storage (DPAPI, owner-only directory). Shared by the Broker,
+# the stats tool and tests; never linked into the TIP.
+add_library(ziliu_usage_store STATIC src/usage_store.cpp)
+target_include_directories(ziliu_usage_store PUBLIC include)
+target_link_libraries(ziliu_usage_store PUBLIC ziliu_core PRIVATE advapi32 bcrypt crypt32)
+ziliu_configure_target(ziliu_usage_store)
+
 set(ZILIU_DEPENDENCY_ROOT "${PROJECT_SOURCE_DIR}" CACHE PATH
     "Existing local checkout containing pinned librime, Rime Ice and runtime cache")
 if(NOT EXISTS "${ZILIU_DEPENDENCY_ROOT}/third_party/librime/src/rime_api.h")
@@ -14,7 +21,7 @@ target_link_libraries(ziliu_broker_engine PUBLIC ziliu_core PRIVATE ole32 shell3
 ziliu_configure_target(ziliu_broker_engine)
 
 add_executable(ZiliuBroker WIN32 src/broker_main.cpp)
-target_link_libraries(ZiliuBroker PRIVATE ziliu_broker_engine ziliu_ipc_server)
+target_link_libraries(ZiliuBroker PRIVATE ziliu_broker_engine ziliu_ipc_server ziliu_usage_store)
 ziliu_configure_target(ZiliuBroker)
 ziliu_add_version_resource(
   ZiliuBroker "Ziliu input method broker" "ZiliuBroker.exe" VFT_APP)

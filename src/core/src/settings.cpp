@@ -363,6 +363,8 @@ Settings ParseSettings(std::string_view text) {
       ParseBoolean(value, &settings.custom_theme_scale_with_windows);
     } else if (key == "private_processes") {
       settings.private_processes = ParsePrivateProcessList(value);
+    } else if (key == "usage_log") {
+      ParseBoolean(value, &settings.usage_log);
     }
   }
   return settings;
@@ -460,7 +462,8 @@ std::string SerializeSettings(const Settings& settings) {
          (settings.candidate_scale_with_text ? "true" : "false") + "\n" +
          "custom_theme_scale_with_windows=" +
          (settings.custom_theme_scale_with_windows ? "true" : "false") + "\n" +
-         "private_processes=" + private_processes + "\n";
+         "private_processes=" + private_processes + "\n" +
+         "usage_log=" + (settings.usage_log ? "true" : "false") + "\n";
 }
 
 CandidatePageSlice MakeCandidatePageSlice(std::size_t candidate_total, std::size_t page_size,

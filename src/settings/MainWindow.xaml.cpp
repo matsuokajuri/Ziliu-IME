@@ -1649,6 +1649,7 @@ void MainWindow::InitializeSettingsControls() {
   SpellingCorrectionToggle().IsOn(settings_.spelling_correction);
   AutoPairToggle().IsOn(settings_.auto_pair_punctuation);
   SmartNumericPunctuationToggle().IsOn(settings_.smart_numeric_punctuation);
+  UsageLogToggle().IsOn(settings_.usage_log);
   {
     std::wstring private_processes;
     for (const auto& name : settings_.private_processes) {
@@ -2857,6 +2858,7 @@ bool MainWindow::SaveFromControls() {
   settings_.spelling_correction = SpellingCorrectionToggle().IsOn();
   settings_.auto_pair_punctuation = AutoPairToggle().IsOn();
   settings_.smart_numeric_punctuation = SmartNumericPunctuationToggle().IsOn();
+  settings_.usage_log = UsageLogToggle().IsOn();
   settings_.private_processes =
       ziliu::core::ParsePrivateProcessList(winrt::to_string(PrivateProcessesBox().Text()));
   const auto is_checked = [](Microsoft::UI::Xaml::Controls::CheckBox const& control) {

@@ -125,3 +125,16 @@ set_tests_properties(ziliu_rime_engine_tests PROPERTIES
   ENVIRONMENT "ZILIU_RIME_USER_DATA_DIR=${CMAKE_BINARY_DIR}/test-state/rime-v3"
   SKIP_RETURN_CODE 77
   TIMEOUT 120)
+
+add_executable(ziliu_usage_log_tests usage_log_tests.cpp)
+target_link_libraries(ziliu_usage_log_tests PRIVATE ziliu_core)
+ziliu_configure_target(ziliu_usage_log_tests)
+add_test(NAME ziliu_usage_log_tests COMMAND ziliu_usage_log_tests)
+
+add_executable(ziliu_usage_store_tests usage_store_tests.cpp)
+target_link_libraries(ziliu_usage_store_tests PRIVATE ziliu_usage_store advapi32)
+ziliu_configure_target(ziliu_usage_store_tests)
+add_test(NAME ziliu_usage_store_tests
+         COMMAND ziliu_usage_store_tests "${CMAKE_BINARY_DIR}/test-state/usage-store")
+set_tests_properties(ziliu_usage_store_tests PROPERTIES TIMEOUT 30)
+

@@ -3,6 +3,7 @@
 #else
 #include "ziliu/broker/rime_engine.h"
 #endif
+#include "ziliu/broker/usage_store.h"
 #include "ziliu/core/settings.h"
 #include "ziliu/core/theme_catalog.h"
 #include "ziliu/ipc/pipe_server.h"
@@ -236,6 +237,19 @@ int RunBroker() {
   ziliu::ipc::PipeServer server(ziliu::ipc::kBrokerPipeName, std::move(engine_factory),
                                ReadSettingsForClient, ReadActiveThemeResource,
                                OpenQuickMenuForClient, RunMenuActionForClient);
+#ifdef ZILIU_ENABLE_CASSOTIS
+  constexpr char kEngineName[] = "cassotis";
+#else
+  constexpr char kEngineName[] = "rime";
+#endif
+  // Only ordinary sessions report events (SessionHost drops restricted ones);
+  // the writer encrypts and appends them off the serving thread.
+  ziliu::broker::usage_store::Writer usage_writer(kEngineName, [] {
+    const auto settings = ReadSettingsForClient();
+    return settings.has_value() && ziliu::core::ParseSettings(*settings).usage_log;
+  });
+  server.SetUsageObserver(
+      [&usage_writer](ziliu::core::usage::Event&& event) { usage_writer.Submit(std::move(event)); });
   const int result = server.Run();
   CloseHandle(mutex);
   return result;

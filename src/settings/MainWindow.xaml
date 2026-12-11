@@ -358,6 +358,9 @@
                                     <TextBox x:Name="PrivateProcessesBox" AcceptsReturn="True" TextWrapping="NoWrap" MinHeight="96" PlaceholderText="KeePassXC.exe" IsSpellCheckEnabled="False" AutomationProperties.Name="隐私程序"/>
                                 </StackPanel>
                             </Border>
+                            <Border Style="{StaticResource SettingsCardStyle}">
+                                <Border Padding="20,13"><Grid ColumnSpacing="24"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="选词日志" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="在本机加密记录选了第几个候选，用于改进排序；不记录隐私程序和受限输入框，也不保存输入框里已有的文字" Style="{StaticResource RowHintStyle}" TextWrapping="Wrap"/></StackPanel><ToggleSwitch x:Name="UsageLogToggle" Grid.Column="1" OnContent="开" OffContent="关" VerticalAlignment="Center" AutomationProperties.Name="选词日志"/></Grid></Border>
+                            </Border>
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>

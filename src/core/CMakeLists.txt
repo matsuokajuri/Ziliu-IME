@@ -5,6 +5,7 @@ add_library(ziliu_core STATIC
   src/session_host.cpp
   src/sogou_theme.cpp
   src/stub_engine.cpp
+  src/usage_log.cpp
   src/theme_catalog.cpp
   src/theme_manifest.cpp)
 
