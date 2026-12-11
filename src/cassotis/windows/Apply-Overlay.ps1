@@ -18,6 +18,7 @@ function Update-Pascal([string]$Path, [string]$Before, [string]$After) {
 }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ZiliuCassotisHost.lpr') -Destination (Join-Path $SourceDirectory 'service')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'nc_windows_runtime.pas') -Destination (Join-Path $SourceDirectory 'common')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'nc_personal_ranker.pas') -Destination (Join-Path $SourceDirectory 'engine')
 $charLm = 'host\nc_char_lm_host.pas'
 $repair = 'host\nc_lm_repair_host.pas'
 $sqlite = 'dictionary\nc_sqlite.pas'
@@ -159,4 +160,46 @@ begin
     g_library := nc_load_runtime_library('opencc.dll');
     if not open_converter(private_path) then release_converter;
 end;
+"@
+
+# Ziliu personal re-ranking (docs/MONTHLY-UPDATE.md). The only change to the
+# ranking path: after the stock short-word tree score (and after the upstream
+# diagnostic trace, which keeps printing the stock score), add the personal
+# adjustment, which is 0 unless the host loaded a --personal-ranker file. The
+# same call captures the group's features for the local usage log; unlike
+# assigning nc_char_lm_short_trace it does not change which views are scored.
+$lm = 'engine\nc_char_lm.pas'
+Update-Pascal $lm 'uses Generics.Collections, Generics.Defaults, nc_types;' 'uses Generics.Collections, Generics.Defaults, nc_types, nc_personal_ranker;'
+Update-Pascal $lm @"
+                nc_char_lm_short_trace(line + #9 + FloatToStr(score, DefaultFormatSettings));
+            end;
+"@ @"
+                nc_char_lm_short_trace(line + #9 + FloatToStr(score, DefaultFormatSettings));
+            end;
+            score := score + nc_personal_short_adjust(detail, with_context,
+                candidates[at].text, score);
+            original_scores[at] := score;
+"@
+
+# A user-dictionary patch may remove words; the service had no context-free
+# entry point for the engine's existing remove_user_candidate.
+Update-Pascal $service @"
+        function ImportUserWords(const path: string; out entries, imported: Integer): Boolean; override;
+"@ @"
+        function ImportUserWords(const path: string; out entries, imported: Integer): Boolean; override;
+        function RemoveUserWord(const pinyin: string; const text: string): Boolean;
+"@
+Update-Pascal $service @"
+function TncEngineService.ImportUserWords(const path: string; out entries, imported: Integer): Boolean;
+"@ @"
+function TncEngineService.RemoveUserWord(const pinyin: string; const text: string): Boolean;
+begin
+    Result := (FEngine <> nil) and FEngine.remove_user_candidate(pinyin, text);
+    if not Result then Exit;
+    FContexts.ClearCompositions;
+    FLoadedContextId := c_invalid_context_id;
+    FEngine.Reset;
+end;
+
+function TncEngineService.ImportUserWords(const path: string; out entries, imported: Integer): Boolean;
 "@
