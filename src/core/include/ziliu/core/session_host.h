@@ -13,6 +13,7 @@
 #include <string>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace ziliu::core {
 
@@ -45,8 +46,8 @@ class SessionHost final {
  public:
   using EngineFactory = std::function<std::unique_ptr<Engine>(bool restricted)>;
 
-  // Receives one usage event per selection or cancelled composition of an
-  // ordinary session. Restricted sessions never produce events. Called on the
+  // Receives one usage event per selection, ended composition, other commit or
+  // deletion after a commit of an ordinary session. Restricted sessions never produce events. Called on the
   // request thread: it must only enqueue, never block or touch the disk.
   using UsageObserver = std::function<void(usage::Event&&)>;
   // Monotonic milliseconds; injectable for deterministic tests.
@@ -85,6 +86,20 @@ class SessionHost final {
     std::uint32_t left_context_length = 0;
     std::uint64_t started_ms = 0;
     bool traditional = false;
+    std::vector<usage::Step> steps;  // Since the composition's previous event.
+    std::uint32_t dropped_steps = 0;
+    std::vector<std::wstring> shown;  // Candidate page after the last step.
+    // The end of what this session committed, newest last, bounded. A reported
+    // deletion is logged with its text only if it matches this trail.
+    struct Committed {
+      std::uint64_t id = 0;
+      usage::TextOrigin origin = usage::TextOrigin::kCandidate;
+      std::uint64_t composition = 0;
+      std::wstring text;
+    };
+    std::vector<Committed> committed;
+    std::uint64_t last_commit_id = 0;
+    bool edits_observed = false;
     bool has_input = false;  // Preedit pending after the last request (all sessions).
   };
 
@@ -93,6 +108,12 @@ class SessionHost final {
     return usage_observer_ && !session.restricted;
   }
   void TrackKey(Session& session, wchar_t key);
+  void TrackStep(Session& session, usage::StepKind kind, std::uint32_t value,
+                 const CompositionSnapshot& shown);
+  static void RememberCommit(Session& session, usage::TextOrigin origin, std::wstring_view text);
+  // kReportEdit: false when the request is malformed.
+  [[nodiscard]] bool TrackEdit(std::uint64_t session_id, Session& session,
+                               const ipc::Request& request);
   void Emit(std::uint64_t session_id, Session& session, usage::EventKind kind,
             const CompositionSnapshot& before, std::uint32_t index, std::wstring chosen,
             std::wstring commit, bool partial,

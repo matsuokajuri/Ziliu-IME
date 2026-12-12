@@ -11,7 +11,7 @@
 
 namespace ziliu::core::ipc {
 
-inline constexpr std::uint16_t kProtocolVersion = 13;
+inline constexpr std::uint16_t kProtocolVersion = 14;
 inline constexpr std::uint16_t kOldestCompatibleProtocolVersion = 4;
 inline constexpr std::size_t kMaximumMessageBytes = 64U * 1024U;
 inline constexpr std::size_t kMaximumThemeChunkBytes = 60U * 1024U;
@@ -22,6 +22,8 @@ inline constexpr std::size_t kMaximumCandidates =
 // Protocol v13: at most this many UTF-16 code units of ordinary-field text
 // immediately before the caret. Matches the Cassotis engine's left-context cap.
 inline constexpr std::size_t kMaximumLeftContextCharacters = 64;
+// Protocol v14: bound of Request::edit_text.
+inline constexpr std::size_t kMaximumEditCharacters = 64;
 
 enum class Command : std::uint16_t {
   kPing = 1,
@@ -44,6 +46,18 @@ enum class Command : std::uint16_t {
   kRunMenuAction = 18,
   kGetSessionState = 19,
   kSetLeftContext = 20,
+  kReportEdit = 21,
+};
+
+// Protocol v14, kReportEdit: what TIP did or saw outside the engine, for the
+// local usage log only. Low byte of Request::value; for kPunctuation the next
+// byte is the number of trailing characters placed after the caret.
+enum class EditReport : std::uint32_t {
+  kObserving = 1,          // This client reports commits and deletions.
+  kPunctuation = 2,        // edit_text was committed without the engine.
+  kRawText = 3,
+  kDeletedVerified = 4,    // Backspace removed edit_text; the document agreed.
+  kDeletedUnverified = 5,  // Same, in a program whose text cannot be read.
 };
 
 enum class Status : std::uint16_t {
@@ -69,6 +83,9 @@ struct Request {
   // Protocol v13: only kSetLeftContext may carry text. TIP sends it for
   // ordinary (non-restricted) fields only; the Broker never persists it.
   std::wstring left_context;
+  // Protocol v14: only kReportEdit may carry text, and only text Ziliu itself
+  // committed in this session; never other document text.
+  std::wstring edit_text;
 };
 
 struct Response {

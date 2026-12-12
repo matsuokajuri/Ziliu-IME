@@ -11,27 +11,58 @@
 #include <string_view>
 #include <vector>
 
-// Candidate-selection usage log: the event model, its one-line text encoding,
-// and the de-identified monthly aggregation. Platform independent; storage
+// Typing-trace usage log: the event model, its one-line text encoding, and the
+// de-identified monthly aggregation. Platform independent; storage
 // (encryption, ACLs, file layout) belongs to the Broker and the stats tool.
 //
 // Privacy contract (enforced by SessionHost and the Broker, tested in core):
 // - only ordinary sessions produce events; restricted sessions (IS_PRIVATE
 //   fields, user-listed private programs) never do, and password/PIN fields
 //   never reach the Broker at all;
-// - an event never contains the left-context text, only its length;
+// - an event never contains the left-context text, only its length; deleted
+//   text is logged only when it is text Ziliu itself committed in the session;
 // - raw events stay on this machine; only UsageSummary leaves it.
 namespace ziliu::core::usage {
 
 enum class EventKind : std::uint8_t {
-  kSelect,  // A candidate was chosen (space, digit, or partial selection).
-  kCancel,  // The composition was reset with pinyin pending (Esc, or Enter
-            // committing the raw letters; the Broker cannot tell them apart).
+  kSelect,   // A candidate was chosen (space, digit, or partial selection).
+  kCancel,   // The composition was reset with pinyin pending (Esc, or Enter
+             // committing the raw letters: then a kText/kRawText event follows).
+  kAbandon,  // The composition ended without either: every letter was deleted,
+             // or the session closed (focus loss) with pinyin pending.
+  kText,     // Text committed without the engine: punctuation or raw letters.
+  kDelete,   // One Backspace after a commit removed text Ziliu had committed.
+};
+
+enum class TextOrigin : std::uint8_t {
+  kCandidate,
+  kPunctuation,
+  kRawText,  // Raw letters (Enter, mode switch) or the start-up fallback.
+};
+
+enum class StepKind : std::uint8_t {
+  kLetter,     // value: the lowercase letter.
+  kSeparator,
+  kBackspace,  // Inside the composition.
+  kPageUp,     // value: the page shown afterwards (0 = first).
+  kPageDown,
+  kSelect,     // value: the index chosen on the page.
+};
+
+// One handled key of a composition and the candidate page shown after it.
+struct Step {
+  std::uint32_t offset_ms = 0;  // Since the composition's first key.
+  StepKind kind = StepKind::kLetter;
+  std::uint32_t value = 0;
+  // Absent: the same page as after the previous step.
+  std::optional<std::vector<std::wstring>> candidates;
+  bool operator==(const Step&) const = default;
 };
 
 inline constexpr std::size_t kMaximumKeys = 128;
 inline constexpr std::size_t kMaximumLoggedCandidates = 9;
 inline constexpr std::size_t kMaximumCandidateLength = 64;
+inline constexpr std::size_t kMaximumSteps = 256;
 
 struct Event {
   std::int64_t time_ms = 0;      // Unix epoch milliseconds, stamped by the writer.
@@ -47,8 +78,10 @@ struct Event {
   std::uint32_t page_size = 0;   // Configured candidates per page.
   std::wstring chosen;           // Text of the chosen candidate (kSelect only).
   std::wstring commit;           // Text committed by this event (may be empty on
-                                 // a partial selection that does not commit yet).
-  bool partial = false;          // The composition continued after this selection.
+                                 // a partial selection that does not commit yet);
+                                 // for kDelete, the text that was removed.
+  bool partial = false;          // The composition continued after this selection;
+                                 // for kDelete, part of that commit still remains.
   std::uint32_t backspaces = 0;  // Backspaces inside this composition so far.
   std::uint32_t left_context_length = 0;  // UTF-16 units; the text is never kept.
   std::uint32_t duration_ms = 0; // From the composition's first key to this event.
@@ -58,6 +91,19 @@ struct Event {
   // are numbers; candidate texts stay in the encrypted local log). Training
   // data for the personal ranker; never part of any aggregate.
   std::optional<RankingGroup> ranking;
+  // "z3" fields. Identifies a commit within the session (1-based, 0 = none);
+  // kDelete names the commit it removed text from, so deletions and the retype
+  // that follows can be tied to the original selection.
+  std::uint64_t commit_id = 0;
+  TextOrigin origin = TextOrigin::kCandidate;  // Of `commit`, or of the deleted text.
+  // The client reports commits and deletions after a commit in this session.
+  // False (older client): a missing kDelete says nothing.
+  bool edits_observed = false;
+  // kDelete: the document text before the caret was read and matched. False:
+  // the program exposes no text, so the deletion is assumed from key order.
+  bool verified = false;
+  std::vector<Step> steps;          // Keys since the composition's previous event.
+  std::uint32_t dropped_steps = 0;  // Keys beyond kMaximumSteps.
 
   bool operator==(const Event&) const = default;
 
@@ -67,8 +113,8 @@ struct Event {
 
 inline constexpr std::size_t kMaximumRankingRows = 16;
 
-// Bounded, single-line UTF-8 encoding without a trailing newline ("z2"; "z1"
-// lines without ranking are still decoded). Fields are clipped to the limits
+// Bounded, single-line UTF-8 encoding without a trailing newline ("z3"; "z2"
+// lines without a trace and "z1" lines without ranking are still decoded). Fields are clipped to the limits
 // above. Decode rejects anything malformed.
 [[nodiscard]] std::string EncodeEvent(const Event& event);
 [[nodiscard]] std::optional<Event> DecodeEvent(std::string_view line);
@@ -99,8 +145,11 @@ struct WordPick {
 };
 
 struct AggregateOptions {
-  // A correction is a selection whose pinyin equals the previous composition's
-  // in the same session, picked within this window, with a different word.
+  // Observed correction: a commit was fully deleted and the same pinyin was
+  // retyped within this window of the deletion, giving different text.
+  // Inferred correction (events of older clients only): the previous
+  // composition in the session had the same pinyin and a different word, picked
+  // within this window; no deletion was seen.
   std::uint32_t correction_window_ms = 60'000;
   // WordPick rows need at least this many observations to be reported.
   std::uint32_t minimum_word_count = 2;
@@ -114,7 +163,32 @@ struct UsageSummary {
   std::uint64_t cancels = 0;
   std::uint64_t compositions = 0;      // Distinct (run, session, composition).
   std::uint64_t compositions_with_backspace = 0;
-  std::uint64_t corrections = 0;       // See AggregateOptions::correction_window_ms.
+  std::uint64_t corrections = 0;       // corrections_observed + corrections_inferred.
+  std::uint64_t corrections_observed = 0;
+  std::uint64_t corrections_inferred = 0;
+  // The old inference matched but deletions were observable and none was seen:
+  // two intended words, or a deletion by mouse. Not part of `corrections`.
+  std::uint64_t corrections_unconfirmed = 0;
+  std::uint64_t abandoned = 0;         // kAbandon events.
+  // Keys inside compositions, from events that carry a trace.
+  std::uint64_t traced_compositions = 0;
+  std::uint64_t letter_keys = 0;       // Letters and separators.
+  std::uint64_t composition_backspaces = 0;
+  std::uint64_t page_turns = 0;
+  std::uint64_t selections_after_paging = 0;
+  std::uint64_t punctuation_commits = 0;
+  std::uint64_t raw_text_commits = 0;
+  // After commits.
+  std::uint64_t backspaces_after_commit = 0;
+  std::uint64_t backspaces_after_commit_verified = 0;
+  std::uint64_t delete_runs = 0;       // Uninterrupted groups of those backspaces.
+  std::uint64_t observed_commits = 0;  // Engine commits whose deletion would be seen.
+  std::uint64_t commits_deleted = 0;   // Of those, fully deleted.
+  std::uint64_t commits_trimmed = 0;   // Of those, partly deleted.
+  std::uint64_t first_choice_kept = 0; // Of those, only first choices and untouched.
+  std::uint64_t retyped_same_text = 0;       // Same pinyin, same text again.
+  std::uint64_t retyped_other_input = 0;     // Different pinyin (a typing error).
+  std::uint64_t retyped_after_trim = 0;      // After deleting part of a commit.
   RateBucket overall;
   std::map<std::string, RateBucket> by_engine;
   std::vector<std::uint64_t> rank_histogram;  // [0..8] then [9] = rank >= 9.

@@ -68,7 +68,8 @@ ZiliuSettings.exe ── 配置文件/受版本控制的 Broker API
   随安装包更新（`<名称>.ziliu-bundled` 记录上次写入版本的哈希，旧版本按已发布版本的哈希识别），
   用户改过的 overlay 永不覆盖。
 - 当前阶段不存在云同步模块或网络访问。
-- 选词日志（`usage_log`，默认开）：Broker 只为普通会话记录选词事件，事件含前文长度但不含前文；
+- 选词日志（`usage_log`，默认开）：Broker 只为普通会话记录输入轨迹（逐键、候选、上屏，以及上屏后用退格
+  删掉的、由字流打出的字），含前文长度但不含输入框原有文字；
   用 DPAPI 加密后存放在只允许当前用户和 SYSTEM 访问的 `%LocalAppData%\Ziliu\UsageLog`，
   保留 6 个月。`ZiliuUsageStats.exe` 按需生成不含句子的月度统计，写入本机 Google Drive
   同步文件夹；字流程序本身不联网。见 [选词日志、统计与评测](USAGE-LOG.md)。
@@ -82,6 +83,8 @@ ZiliuSettings.exe ── 配置文件/受版本控制的 Broker API
   组合时，TIP 在本次按键的编辑会话内读取光标前最多 64 个 UTF-16 单位，只经当前用户的
   Broker 管道交给引擎。受限/禁用输入框从不读取；Broker 对受限会话也会丢弃前文；TIP 与
   Broker 都不记录或保存这段文字。Rime 后端忽略前文。
+- 上屏后的退格（协议 v14 `kReportEdit`）：只在普通输入框、日志开启时，TIP 旁观但不吞掉退格键，读取光标前
+  文字与自己刚上屏的内容在本地比对，只上报字流自己打出的字。见 [选词日志](USAGE-LOG.md)。
 
 ## 失败策略
 

@@ -93,12 +93,13 @@ constexpr std::string_view kReadme =
     "Written by ZiliuUsageStats.exe from the encrypted selection log that stays on the input\n"
     "machine (%LOCALAPPDATA%\\Ziliu\\UsageLog). Only aggregates are written here:\n\n"
     "- usage-YYYY-MM.json: counts, first-choice rates, rank histogram, rates by left-context\n"
-    "  length and pinyin length, backspace and correction rates, median selection time.\n"
+    "  length and pinyin length, backspace and correction rates, median selection time,\n"
+    "  key counts, and how often commits were deleted, retyped or kept.\n"
     "- word-picks-YYYY-MM.tsv: short words (1-4 Chinese characters) chosen below first place\n"
     "  or after deleting a wrong pick, seen at least --min-count times. Input for a future\n"
     "  user-dictionary patch.\n\n"
-    "Never written: sentences or longer commits, preedit, candidate pages, text before the\n"
-    "caret, session identifiers, anything typed in restricted fields or private programs\n"
+    "Never written: key traces, deleted text, sentences or longer commits, preedit, candidate\n"
+    "pages, text before the caret, session identifiers, anything typed in restricted fields or private programs\n"
     "(those are never logged in the first place).\n";
 
 }  // namespace

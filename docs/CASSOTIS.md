@@ -58,6 +58,12 @@
 宿主新增 `--personal-ranker`、`--user-patch`、`--ziliu-features` 和私有请求 200/201；Broker 只对报告了
 能力的宿主使用。详见 [每月自动更新](MONTHLY-UPDATE.md)。
 
+## 输入轨迹日志（2026-12-13）
+
+选词日志扩展为完整输入轨迹，协议升到 v14（`kReportEdit`）。新 TIP 与旧 Broker 不兼容：升级时必须先停掉旧 Broker，
+再让软件加载新 TIP；旧 TIP 可继续使用新 Broker。进程内 TSF 集成测试见 `tests/tsf_typing_trace_tests.cpp`，
+真实软件里的覆盖率尚未验收。详见 [选词日志](USAGE-LOG.md)。
+
 ## 仍未完成
 
 - 虚拟机内的 GUI 验收：真实应用里的前文读取覆盖率（哪些应用的输入框被判为普通）、

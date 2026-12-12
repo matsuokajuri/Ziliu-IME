@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ziliu/core/ipc_protocol.h"
+
 #include <msctf.h>
 #include <windows.h>
 
@@ -85,8 +87,14 @@ class TextService final : public ITfTextInputProcessorEx,
   HRESULT ToggleInputMode(ITfContext* context, BOOL* eaten, bool commit_pending_input);
   HRESULT HandleCandidatePage(ITfContext* context, bool next, BOOL* eaten);
   HRESULT CommitPendingInput(ITfContext* context, BOOL* eaten);
-  HRESULT CommitText(ITfContext* context, std::wstring text, BOOL* eaten,
-                     std::size_t caret_back = 0);
+  HRESULT CommitText(ITfContext* context, std::wstring text, core::ipc::EditReport origin,
+                     BOOL* eaten, std::size_t caret_back = 0);
+  // Local usage log only (docs/USAGE-LOG.md): whether edits may be reported for
+  // the current key context, and one bounded, best-effort report.
+  [[nodiscard]] bool MayReportEdits() const;
+  bool ReportEdit(core::ipc::EditReport report, std::wstring text = {},
+                  std::size_t after_caret = 0);
+  void ObserveApplicationKey(ITfContext* context, WPARAM key, LPARAM key_data);
   HRESULT ApplyKeyResponse(ITfContext* context, WPARAM wparam, BOOL* eaten);
   HRESULT ApplyCompositionEdit(TfEditCookie edit_cookie, ITfContext* context);
   HRESULT VerifyCommittedPairCaret(TfEditCookie edit_cookie, ITfContext* context);

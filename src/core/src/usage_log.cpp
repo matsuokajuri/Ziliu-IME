@@ -15,9 +15,15 @@ namespace ziliu::core::usage {
 namespace {
 
 constexpr std::string_view kMagicV1 = "z1";
-constexpr std::string_view kMagic = "z2";
+constexpr std::string_view kMagicV2 = "z2";
+constexpr std::string_view kMagic = "z3";
 constexpr std::size_t kFieldCountV1 = 20;
-constexpr std::size_t kFieldCount = 21;
+constexpr std::size_t kFieldCountV2 = 21;
+constexpr std::size_t kFieldCount = 25;
+// Indexed by EventKind, TextOrigin and StepKind.
+constexpr std::string_view kEventKinds = "SCATD";
+constexpr std::string_view kOrigins = "cpr";
+constexpr std::string_view kStepKinds = "lsbudc";
 constexpr char kRowSeparator = '\x1d';
 constexpr char kTextEnd = '\x1e';
 constexpr std::size_t kMaximumPreedit = kMaximumKeys * 2;
@@ -313,6 +319,73 @@ std::optional<std::optional<RankingGroup>> DecodeRanking(std::string_view field)
   return std::optional<RankingGroup>(std::move(group));
 }
 
+void AppendCandidates(std::span<const std::wstring> candidates, std::string* out) {
+  const auto count = std::min(candidates.size(), kMaximumLoggedCandidates);
+  for (std::size_t i = 0; i < count; ++i) {
+    if (i != 0) out->push_back(kCandidateSeparator);
+    AppendEscaped(ToUtf8(Clip(candidates[i], kMaximumCandidateLength)), out);
+  }
+}
+
+std::optional<std::vector<std::wstring>> DecodeCandidates(std::string_view list) {
+  std::vector<std::wstring> candidates;
+  if (list.empty()) return candidates;
+  for (std::size_t start = 0;;) {
+    const auto separator = list.find(kCandidateSeparator, start);
+    auto candidate = WideField(
+        list.substr(start, separator == list.npos ? list.npos : separator - start),
+        kMaximumCandidateLength);
+    if (!candidate || candidates.size() >= kMaximumLoggedCandidates) return std::nullopt;
+    candidates.push_back(std::move(*candidate));
+    if (separator == list.npos) return candidates;
+    start = separator + 1;
+  }
+}
+
+// Per step: RS, kind letter, offset, ',', value, then an end mark and the page
+// when it changed.
+std::string EncodeSteps(std::span<const Step> steps) {
+  std::string out;
+  for (const auto& step : steps.first(std::min(steps.size(), kMaximumSteps))) {
+    out.push_back(kRowSeparator);
+    out.push_back(kStepKinds[static_cast<std::size_t>(step.kind)]);
+    out += std::to_string(step.offset_ms) + "," + std::to_string(step.value);
+    if (step.candidates) {
+      out.push_back(kTextEnd);
+      AppendCandidates(*step.candidates, &out);
+    }
+  }
+  return out;
+}
+
+std::optional<std::vector<Step>> DecodeSteps(std::string_view field) {
+  std::vector<Step> steps;
+  while (!field.empty()) {
+    if (field[0] != kRowSeparator || steps.size() >= kMaximumSteps) return std::nullopt;
+    field.remove_prefix(1);
+    const auto next = field.find(kRowSeparator);
+    auto row = field.substr(0, next);
+    field.remove_prefix(next == field.npos ? field.size() : next);
+    Step step;
+    if (const auto end = row.find(kTextEnd); end != row.npos) {
+      step.candidates = DecodeCandidates(row.substr(end + 1));
+      if (!step.candidates) return std::nullopt;
+      row = row.substr(0, end);
+    }
+    const auto comma = row.find(',');
+    const auto kind = row.empty() ? kStepKinds.npos : kStepKinds.find(row[0]);
+    if (kind == kStepKinds.npos || comma == row.npos) return std::nullopt;
+    const auto offset = IntegerField<std::uint32_t>(row.substr(1, comma - 1));
+    const auto value = IntegerField<std::uint32_t>(row.substr(comma + 1));
+    if (!offset || !value) return std::nullopt;
+    step.kind = static_cast<StepKind>(kind);
+    step.offset_ms = *offset;
+    step.value = *value;
+    steps.push_back(std::move(step));
+  }
+  return steps;
+}
+
 }  // namespace
 
 std::string ToUtf8(std::wstring_view text) {
@@ -394,7 +467,7 @@ std::string EncodeEvent(const Event& event) {
   AppendField(&out, run);
   AppendNumber(&out, event.session);
   AppendNumber(&out, event.composition);
-  AppendField(&out, event.kind == EventKind::kSelect ? "S" : "C");
+  AppendField(&out, kEventKinds.substr(static_cast<std::size_t>(event.kind), 1));
   AppendText(&out, event.keys, kMaximumKeys);
   AppendText(&out, event.preedit, kMaximumPreedit);
   AppendNumber(&out, event.page);
@@ -408,13 +481,17 @@ std::string EncodeEvent(const Event& event) {
   AppendNumber(&out, event.duration_ms);
   AppendField(&out, event.traditional ? "1" : "0");
   out.push_back('\t');
-  const auto count = std::min(event.candidates.size(), kMaximumLoggedCandidates);
-  for (std::size_t i = 0; i < count; ++i) {
-    if (i != 0) out.push_back(kCandidateSeparator);
-    AppendEscaped(ToUtf8(Clip(event.candidates[i], kMaximumCandidateLength)), &out);
-  }
+  AppendCandidates(event.candidates, &out);
   out.push_back('\t');
   out += EncodeRanking(event.ranking);
+  AppendNumber(&out, event.commit_id);
+  std::string flags(1, kOrigins[static_cast<std::size_t>(event.origin)]);
+  flags.push_back(event.edits_observed ? '1' : '0');
+  flags.push_back(event.verified ? '1' : '0');
+  AppendField(&out, flags);
+  AppendNumber(&out, event.dropped_steps);
+  out.push_back('\t');
+  out += EncodeSteps(event.steps);
   return out;
 }
 
@@ -428,7 +505,8 @@ std::optional<Event> DecodeEvent(std::string_view line) {
     if (fields.size() > kFieldCount) return std::nullopt;
   }
   const bool v1 = fields.size() == kFieldCountV1 && fields[0] == kMagicV1;
-  if (!v1 && (fields.size() != kFieldCount || fields[0] != kMagic)) return std::nullopt;
+  const bool v2 = fields.size() == kFieldCountV2 && fields[0] == kMagicV2;
+  if (!v1 && !v2 && (fields.size() != kFieldCount || fields[0] != kMagic)) return std::nullopt;
 
   Event event;
   const auto time = IntegerField<std::int64_t>(fields[1]);
@@ -448,8 +526,12 @@ std::optional<Event> DecodeEvent(std::string_view line) {
   const auto context = IntegerField<std::uint32_t>(fields[16]);
   const auto duration = IntegerField<std::uint32_t>(fields[17]);
   const auto traditional = FlagField(fields[18]);
+  // Older versions knew only the first two kinds.
+  const auto kind = fields[6].size() == 1
+                        ? kEventKinds.substr(0, v1 || v2 ? 2 : kEventKinds.size()).find(fields[6][0])
+                        : kEventKinds.npos;
   if (!time || !engine || engine->size() > kMaximumEngineName || fields[3].size() != 16 ||
-      !run || !session || !composition || (fields[6] != "S" && fields[6] != "C") || !keys ||
+      !run || !session || !composition || kind == kEventKinds.npos || !keys ||
       !preedit || !page || !index || !page_size || !chosen || !commit || !partial ||
       !backspaces || !context || !duration || !traditional) {
     return std::nullopt;
@@ -459,7 +541,7 @@ std::optional<Event> DecodeEvent(std::string_view line) {
   event.run = *run;
   event.session = *session;
   event.composition = *composition;
-  event.kind = fields[6] == "S" ? EventKind::kSelect : EventKind::kCancel;
+  event.kind = static_cast<EventKind>(kind);
   event.keys = *keys;
   event.preedit = *preedit;
   event.page = *page;
@@ -472,23 +554,31 @@ std::optional<Event> DecodeEvent(std::string_view line) {
   event.left_context_length = *context;
   event.duration_ms = *duration;
   event.traditional = *traditional;
-  const std::string_view list = fields[19];
-  if (!list.empty()) {
-    for (std::size_t start = 0;;) {
-      const auto separator = list.find(kCandidateSeparator, start);
-      const auto item = list.substr(
-          start, separator == std::string_view::npos ? list.npos : separator - start);
-      auto candidate = WideField(item, kMaximumCandidateLength);
-      if (!candidate || event.candidates.size() >= kMaximumLoggedCandidates) return std::nullopt;
-      event.candidates.push_back(std::move(*candidate));
-      if (separator == std::string_view::npos) break;
-      start = separator + 1;
-    }
-  }
+  auto candidates = DecodeCandidates(fields[19]);
+  if (!candidates) return std::nullopt;
+  event.candidates = std::move(*candidates);
   if (!v1) {
     auto ranking = DecodeRanking(fields[20]);
     if (!ranking) return std::nullopt;
     event.ranking = std::move(*ranking);
+  }
+  if (!v1 && !v2) {
+    const auto commit_id = IntegerField<std::uint64_t>(fields[21]);
+    const auto flags = fields[22];
+    const auto origin = flags.size() == 3 ? kOrigins.find(flags[0]) : kOrigins.npos;
+    const auto observed = flags.size() == 3 ? FlagField(flags.substr(1, 1)) : std::nullopt;
+    const auto verified = flags.size() == 3 ? FlagField(flags.substr(2, 1)) : std::nullopt;
+    const auto dropped = IntegerField<std::uint32_t>(fields[23]);
+    auto steps = DecodeSteps(fields[24]);
+    if (!commit_id || origin == kOrigins.npos || !observed || !verified || !dropped || !steps) {
+      return std::nullopt;
+    }
+    event.commit_id = *commit_id;
+    event.origin = static_cast<TextOrigin>(origin);
+    event.edits_observed = *observed;
+    event.verified = *verified;
+    event.dropped_steps = *dropped;
+    event.steps = std::move(*steps);
   }
   return event;
 }
@@ -503,36 +593,96 @@ UsageSummary Aggregate(std::span<const Event> events, const AggregateOptions& op
     std::wstring chosen;
     std::int64_t time_ms = 0;
   };
+  // An engine commit whose later deletion the client would report.
+  struct Commit {
+    std::wstring pinyin;
+    std::wstring text;
+    bool first_choice = false;  // Every selection of the composition was rank 0.
+    bool trimmed = false;
+    bool deleted = false;
+  };
   struct SessionState {
     std::uint64_t composition = 0;
     std::uint32_t selections_in_composition = 0;
+    bool only_first_choices = true;
     std::optional<LastPick> last_pick;
+    std::map<std::uint64_t, Commit> commits;
+    // Deletions not yet followed by a retype: fully deleted engine commits by
+    // id, i.e. in document order, the order in which they are retyped.
+    std::set<std::uint64_t> awaiting_retype;
+    bool in_delete_run = false;
+    bool trimmed_in_run = false;
+    std::int64_t last_delete_ms = 0;
   };
   std::map<SessionKey, SessionState> sessions;
   std::set<std::tuple<std::uint64_t, std::uint64_t, std::uint64_t>> compositions;
   std::set<std::tuple<std::uint64_t, std::uint64_t, std::uint64_t>> with_backspace;
+  std::set<std::tuple<std::uint64_t, std::uint64_t, std::uint64_t>> traced;
   std::map<std::pair<std::wstring, std::wstring>, WordPick> words;
   std::vector<std::uint32_t> durations;
 
   for (const Event& event : events) {
     ++summary.events;
+    SessionState& state = sessions[{event.run, event.session}];
+    if (event.kind == EventKind::kText) {
+      ++(event.origin == TextOrigin::kPunctuation ? summary.punctuation_commits
+                                                  : summary.raw_text_commits);
+      state.in_delete_run = false;
+      continue;
+    }
+    if (event.kind == EventKind::kDelete) {
+      ++summary.backspaces_after_commit;
+      if (event.verified) ++summary.backspaces_after_commit_verified;
+      if (!state.in_delete_run) ++summary.delete_runs;
+      state.in_delete_run = true;
+      state.last_delete_ms = event.time_ms;
+      const auto commit = state.commits.find(event.commit_id);
+      if (commit == state.commits.end()) continue;  // Punctuation, raw text or unknown.
+      if (event.partial) {
+        commit->second.trimmed = true;
+        state.trimmed_in_run = true;
+      } else {
+        commit->second.deleted = true;
+        state.trimmed_in_run = false;
+        state.awaiting_retype.insert(event.commit_id);
+      }
+      continue;
+    }
     const auto composition_key = std::make_tuple(event.run, event.session, event.composition);
     compositions.insert(composition_key);
     if (event.backspaces > 0) with_backspace.insert(composition_key);
-    SessionState& state = sessions[{event.run, event.session}];
+    if (!event.steps.empty()) traced.insert(composition_key);
+    for (const auto& step : event.steps) {
+      switch (step.kind) {
+        case StepKind::kLetter:
+        case StepKind::kSeparator: ++summary.letter_keys; break;
+        case StepKind::kBackspace: ++summary.composition_backspaces; break;
+        case StepKind::kPageUp:
+        case StepKind::kPageDown: ++summary.page_turns; break;
+        case StepKind::kSelect: break;
+      }
+    }
+    state.in_delete_run = false;
     if (state.composition != event.composition) {
       state.composition = event.composition;
       state.selections_in_composition = 0;
+      state.only_first_choices = true;
     }
     if (event.kind == EventKind::kCancel) {
       ++summary.cancels;
       continue;
     }
+    if (event.kind == EventKind::kAbandon) {
+      ++summary.abandoned;
+      continue;
+    }
 
     ++summary.selections;
     if (event.partial) ++summary.partial_selections;
+    if (event.page > 0) ++summary.selections_after_paging;
     const auto rank = event.rank();
     const bool first = rank == 0;
+    state.only_first_choices = state.only_first_choices && first;
     const std::wstring pinyin = PinyinLetters(event.keys);
     Count(&summary.overall, first);
     Count(&summary.by_engine[event.engine.empty() ? std::string("unknown") : event.engine], first);
@@ -541,23 +691,64 @@ UsageSummary Aggregate(std::span<const Event> events, const AggregateOptions& op
     Count(&summary.by_length[LengthBucket(pinyin.size())], first);
     durations.push_back(event.duration_ms);
 
+    // A finished composition right after deletions is the retype: match it to
+    // the first deleted commit with the same pinyin, else call it other input.
+    bool observed_correction = false;
+    if (!event.partial) {
+      const bool in_window =
+          event.time_ms >= state.last_delete_ms &&
+          event.time_ms - state.last_delete_ms <=
+              static_cast<std::int64_t>(options.correction_window_ms);
+      if (!in_window) state.awaiting_retype.clear();
+      if (!state.awaiting_retype.empty()) {
+        auto match = std::find_if(
+            state.awaiting_retype.begin(), state.awaiting_retype.end(),
+            [&](const auto id) { return state.commits.at(id).pinyin == pinyin; });
+        if (match == state.awaiting_retype.end()) {
+          ++summary.retyped_other_input;
+          match = state.awaiting_retype.begin();
+        } else if (state.commits.at(*match).text == event.commit) {
+          ++summary.retyped_same_text;
+        } else {
+          observed_correction = true;
+        }
+        state.awaiting_retype.erase(state.awaiting_retype.begin(), std::next(match));
+      } else if (state.trimmed_in_run && in_window) {
+        ++summary.retyped_after_trim;
+      }
+      state.trimmed_in_run = false;
+      if (event.edits_observed && event.commit_id != 0) {
+        state.commits[event.commit_id] =
+            Commit{pinyin, event.commit, state.only_first_choices, false, false};
+      }
+    }
+
     // Only a composition's single, complete selection maps its whole pinyin to
     // the chosen text; partial selections and their continuations do not.
     const bool whole = !event.partial && state.selections_in_composition == 0;
     ++state.selections_in_composition;
     if (!whole) {
+      if (observed_correction) {
+        ++summary.corrections;
+        ++summary.corrections_observed;
+      }
       state.last_pick.reset();
       continue;
     }
     const std::wstring shown_first = event.candidates.empty() ? L"" : event.candidates.front();
-    const bool corrected = state.last_pick.has_value() &&
-                           state.last_pick->composition != event.composition &&
-                           state.last_pick->pinyin == pinyin &&
-                           state.last_pick->chosen != event.chosen &&
-                           event.time_ms >= state.last_pick->time_ms &&
-                           event.time_ms - state.last_pick->time_ms <=
-                               static_cast<std::int64_t>(options.correction_window_ms);
+    const bool looks_corrected = state.last_pick.has_value() &&
+                                 state.last_pick->composition != event.composition &&
+                                 state.last_pick->pinyin == pinyin &&
+                                 state.last_pick->chosen != event.chosen &&
+                                 event.time_ms >= state.last_pick->time_ms &&
+                                 event.time_ms - state.last_pick->time_ms <=
+                                     static_cast<std::int64_t>(options.correction_window_ms);
+    const bool inferred = looks_corrected && !observed_correction && !event.edits_observed;
+    const bool corrected = observed_correction || inferred;
     if (corrected) ++summary.corrections;
+    if (observed_correction) ++summary.corrections_observed;
+    if (inferred) ++summary.corrections_inferred;
+    if (looks_corrected && !corrected) ++summary.corrections_unconfirmed;
     if ((rank > 0 || corrected) && IsReportableWord(pinyin, event.chosen)) {
       WordPick& row = words[{pinyin, event.chosen}];
       row.pinyin = pinyin;
@@ -574,6 +765,19 @@ UsageSummary Aggregate(std::span<const Event> events, const AggregateOptions& op
 
   summary.compositions = compositions.size();
   summary.compositions_with_backspace = with_backspace.size();
+  summary.traced_compositions = traced.size();
+  for (const auto& [key, state] : sessions) {
+    for (const auto& [id, commit] : state.commits) {
+      ++summary.observed_commits;
+      if (commit.deleted) {
+        ++summary.commits_deleted;
+      } else if (commit.trimmed) {
+        ++summary.commits_trimmed;
+      } else if (commit.first_choice) {
+        ++summary.first_choice_kept;
+      }
+    }
+  }
   if (!durations.empty()) {
     std::sort(durations.begin(), durations.end());
     summary.median_duration_ms = durations[durations.size() / 2];
@@ -596,7 +800,7 @@ UsageSummary Aggregate(std::span<const Event> events, const AggregateOptions& op
 }
 
 std::string SummaryToJson(const UsageSummary& summary, std::string_view month) {
-  std::string out = "{\n  \"schema\": \"ziliu.usage-summary.v1\",\n  \"month\": ";
+  std::string out = "{\n  \"schema\": \"ziliu.usage-summary.v2\",\n  \"month\": ";
   JsonString(month, &out);
   out += ",\n  \"note\": \"De-identified aggregate of the local selection log: counts and "
          "rates only. Raw events stay on the input machine.\",\n";
@@ -611,6 +815,37 @@ std::string SummaryToJson(const UsageSummary& summary, std::string_view month) {
          Ratio(summary.compositions_with_backspace, summary.compositions) + ",\n";
   out += "  \"corrections\": " + std::to_string(summary.corrections) + ",\n";
   out += "  \"correction_rate\": " + Ratio(summary.corrections, summary.selections) + ",\n";
+  const auto count = [&out](std::string_view name, std::uint64_t value) {
+    out += "    \"" + std::string(name) + "\": " + std::to_string(value) + ",\n";
+  };
+  out += "  \"correction_evidence\": {\"observed\": " +
+         std::to_string(summary.corrections_observed) +
+         ", \"inferred\": " + std::to_string(summary.corrections_inferred) +
+         ", \"unconfirmed\": " + std::to_string(summary.corrections_unconfirmed) + "},\n";
+  out += "  \"abandoned\": " + std::to_string(summary.abandoned) + ",\n";
+  out += "  \"keys\": {\n";
+  count("traced_compositions", summary.traced_compositions);
+  count("letters", summary.letter_keys);
+  count("composition_backspaces", summary.composition_backspaces);
+  count("page_turns", summary.page_turns);
+  count("selections_after_paging", summary.selections_after_paging);
+  count("punctuation_commits", summary.punctuation_commits);
+  out += "    \"raw_text_commits\": " + std::to_string(summary.raw_text_commits) + "\n  },\n";
+  out += "  \"after_commit\": {\n";
+  count("observed_commits", summary.observed_commits);
+  count("backspaces", summary.backspaces_after_commit);
+  count("backspaces_verified", summary.backspaces_after_commit_verified);
+  count("delete_runs", summary.delete_runs);
+  count("commits_deleted", summary.commits_deleted);
+  count("commits_trimmed", summary.commits_trimmed);
+  count("first_choice_kept", summary.first_choice_kept);
+  count("retyped_corrected", summary.corrections_observed);
+  count("retyped_same_text", summary.retyped_same_text);
+  count("retyped_other_input", summary.retyped_other_input);
+  count("retyped_after_trim", summary.retyped_after_trim);
+  out += "    \"deleted_rate\": " + Ratio(summary.commits_deleted, summary.observed_commits) +
+         ",\n    \"first_choice_kept_rate\": " +
+         Ratio(summary.first_choice_kept, summary.observed_commits) + "\n  },\n";
   out += "  \"median_duration_ms\": " + std::to_string(summary.median_duration_ms) + ",\n";
   out += "  \"overall\": ";
   JsonBucket(summary.overall, &out);

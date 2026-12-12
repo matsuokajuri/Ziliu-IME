@@ -1,5 +1,6 @@
 #include "ziliu/tsf/text_service.h"
 #include "commit_caret.h"
+#include "commit_trail.h"
 #include "input_privacy.h"
 #include "left_context.h"
 #include "startup_key_queue.h"
@@ -58,6 +59,9 @@ struct TextServiceState {
   Microsoft::WRL::ComPtr<ITfContext> startup_context;
   Microsoft::WRL::ComPtr<ITfRange> startup_selection;
   detail::StartupKeyQueue startup_keys;
+  detail::CommitTrail commit_trail;
+  LONG last_backspace_time = 0;
+  LPARAM last_backspace_data = 0;
   std::wstring committed_pair;
   HWND committed_pair_focus = nullptr;
   HWND committed_pair_foreground = nullptr;
@@ -806,7 +810,74 @@ bool TextService::EnsureSession() {
       core::ipc::Command::kSetChineseCandidatesOnly,
       state_->settings.chinese_candidates_only ? 1U : 0U};
   static_cast<void>(state_->client.Exchange(candidate_filter_request));
+  if (MayReportEdits()) {
+    static_cast<void>(ReportEdit(core::ipc::EditReport::kObserving));
+  }
   return true;
+}
+
+bool TextService::MayReportEdits() const {
+  return state_->session_id != 0 && state_->settings.usage_log &&
+         state_->key_privacy == detail::InputPrivacy::kOrdinary &&
+         !IsPrivateProcess(state_->settings);
+}
+
+bool TextService::ReportEdit(core::ipc::EditReport report, std::wstring text,
+                             std::size_t after_caret) {
+  core::ipc::Request request{state_->request_id++, state_->session_id,
+                             core::ipc::Command::kReportEdit,
+                             static_cast<std::uint32_t>(report) |
+                                 (static_cast<std::uint32_t>(after_caret) << 8U)};
+  request.edit_text = detail::TrimLeftContext(text, core::ipc::kMaximumEditCharacters);
+  const auto response = state_->client.Exchange(request);
+  return response.has_value() && response->status == core::ipc::Status::kOk &&
+         response->consumed;
+}
+
+// A key the application will handle itself. Only Backspace directly after text
+// Ziliu committed is of interest; the key is never eaten.
+void TextService::ObserveApplicationKey(ITfContext* context, WPARAM key, LPARAM key_data) {
+  if (state_->commit_trail.empty()) {
+    return;
+  }
+  switch (key) {
+    case VK_SHIFT: case VK_LSHIFT: case VK_RSHIFT:
+    case VK_CONTROL: case VK_LCONTROL: case VK_RCONTROL:
+    case VK_MENU: case VK_LMENU: case VK_RMENU:
+    case VK_LWIN: case VK_RWIN:
+    case VK_CAPITAL: case VK_NUMLOCK: case VK_SCROLL:
+      return;  // Changes no text by itself.
+    default:
+      break;
+  }
+  if (key != VK_BACK || HasControlModifier() || HasAltModifier()) {
+    state_->commit_trail.OnOtherKey();
+    return;
+  }
+  // Some hosts test the same key message more than once.
+  const LONG time = GetMessageTime();
+  if (time == state_->last_backspace_time && key_data == state_->last_backspace_data) {
+    return;
+  }
+  state_->last_backspace_time = time;
+  state_->last_backspace_data = key_data;
+  if (!MayReportEdits() || state_->key_context.Get() != context) {
+    state_->commit_trail.Clear();
+    return;
+  }
+  auto probe = detail::ProbeCaret(context, client_id_, activation_flags_);
+  if (probe.privacy != detail::InputPrivacy::kOrdinary || !probe.insertion_point) {
+    state_->commit_trail.Clear();
+  } else if (auto deletion = state_->commit_trail.OnBackspace(probe.before)) {
+    if (!ReportEdit(deletion->verified ? core::ipc::EditReport::kDeletedVerified
+                                       : core::ipc::EditReport::kDeletedUnverified,
+                    std::move(deletion->text))) {
+      state_->commit_trail.Clear();  // Do not stall every repeat on a lost Broker.
+    }
+  }
+  if (probe.before.has_value()) {
+    SecureZeroMemory(probe.before->data(), probe.before->size() * sizeof(wchar_t));
+  }
 }
 
 bool TextService::EnsureStartupWindow() {
@@ -1232,6 +1303,7 @@ void TextService::PublishInputMode() {
 void TextService::ResetRuntimeState() {
   ClearCommittedPairCaret();
   CancelStartupReplay(true);
+  state_->commit_trail.Clear();
   state_->key_context.Reset();
   state_->key_privacy = detail::InputPrivacy::kBlocked;
   state_->session_id = 0;
@@ -1248,6 +1320,7 @@ void TextService::ResetRuntimeState() {
 void TextService::AbandonSession(ITfContext* context) {
   static_cast<void>(context);
   CancelStartupReplay(false);
+  state_->commit_trail.Clear();
   if (state_->session_id != 0) {
     const core::ipc::Request close_request{state_->request_id++, state_->session_id,
                                            core::ipc::Command::kCloseSession, 0};
@@ -1399,7 +1472,6 @@ STDMETHODIMP TextService::OnKillThreadFocus() {
 
 STDMETHODIMP TextService::OnTestKeyDown(ITfContext* context, WPARAM wparam, LPARAM lparam,
                                       BOOL* eaten) {
-  static_cast<void>(lparam);
   if (eaten == nullptr) {
     return E_INVALIDARG;
   }
@@ -1420,6 +1492,7 @@ STDMETHODIMP TextService::OnTestKeyDown(ITfContext* context, WPARAM wparam, LPAR
     state_->switch_key_used = true;
   }
   if (!ShouldHandleKey(wparam)) {
+    ObserveApplicationKey(context, wparam, lparam);
     *eaten = FALSE;
     return S_OK;
   }
@@ -1561,11 +1634,11 @@ HRESULT TextService::ProcessKeyDown(ITfContext* context, WPARAM wparam, bool shi
       }
     }
     if (!paired_punctuation.empty()) {
-      return CommitText(context, paired_punctuation, eaten, 1);
+      return CommitText(context, paired_punctuation, core::ipc::EditReport::kPunctuation, eaten, 1);
     }
     std::wstring punctuation = Punctuation(wparam, shifted, state_->settings.punctuation_style,
                                            &state_->opening_quote);
-    return CommitText(context, std::move(punctuation), eaten);
+    return CommitText(context, std::move(punctuation), core::ipc::EditReport::kPunctuation, eaten);
   }
   return ApplyKeyResponse(context, wparam, eaten);
 }
@@ -1691,7 +1764,7 @@ HRESULT TextService::ReplayStartupKeys(TfEditCookie cookie, ITfContext* context,
         return S_OK;
       }
       BOOL ignored = FALSE;
-      return CommitText(context, std::move(fallback), &ignored);
+      return CommitText(context, std::move(fallback), core::ipc::EditReport::kRawText, &ignored);
     }
     if (replay_eaten == FALSE) {
       std::wstring fallback;
@@ -1701,7 +1774,8 @@ HRESULT TextService::ReplayStartupKeys(TfEditCookie cookie, ITfContext* context,
       state_->opening_quote = opening_quote;
       if (!fallback.empty()) {
         BOOL ignored = FALSE;
-        const HRESULT fallback_result = CommitText(context, std::move(fallback), &ignored);
+        const HRESULT fallback_result = CommitText(
+            context, std::move(fallback), core::ipc::EditReport::kRawText, &ignored);
         if (FAILED(fallback_result)) {
           return fallback_result;
         }
@@ -1765,7 +1839,7 @@ HRESULT TextService::FallbackStartupKeys(TfEditCookie cookie, ITfContext* contex
     return S_OK;
   }
   BOOL ignored = FALSE;
-  return CommitText(context, std::move(text), &ignored);
+  return CommitText(context, std::move(text), core::ipc::EditReport::kRawText, &ignored);
 }
 
 HRESULT TextService::ToggleInputMode(ITfContext* context, BOOL* eaten,
@@ -1821,8 +1895,10 @@ HRESULT TextService::HandleCandidatePage(ITfContext* context, bool next, BOOL* e
   return S_OK;
 }
 
-HRESULT TextService::CommitText(ITfContext* context, std::wstring text, BOOL* eaten,
+HRESULT TextService::CommitText(ITfContext* context, std::wstring text,
+                                core::ipc::EditReport origin, BOOL* eaten,
                                 std::size_t caret_back) {
+  const std::wstring committed = text;
   state_->pending_response = {};
   state_->pending_response.commit = std::move(text);
   state_->pending_caret_back = caret_back;
@@ -1840,6 +1916,12 @@ HRESULT TextService::CommitText(ITfContext* context, std::wstring text, BOOL* ea
   if (FAILED(edit_result)) {
     return edit_result;
   }
+  if (MayReportEdits() && ReportEdit(origin, committed, caret_back)) {
+    state_->commit_trail.Append(
+        std::wstring_view(committed).substr(0, committed.size() - caret_back));
+  } else {
+    state_->commit_trail.Clear();  // The log does not know this text.
+  }
   *eaten = TRUE;
   return S_OK;
 }
@@ -1854,7 +1936,7 @@ HRESULT TextService::CommitPendingInput(ITfContext* context, BOOL* eaten) {
     *eaten = TRUE;
     return S_OK;
   }
-  return CommitText(context, std::move(typed_input), eaten);
+  return CommitText(context, std::move(typed_input), core::ipc::EditReport::kRawText, eaten);
 }
 
 HRESULT TextService::ApplyKeyResponse(ITfContext* context, WPARAM wparam, BOOL* eaten) {
@@ -1912,6 +1994,13 @@ HRESULT TextService::ApplyKeyResponse(ITfContext* context, WPARAM wparam, BOOL* 
     return S_OK;
   }
 
+  if (!response->commit.empty()) {
+    if (MayReportEdits()) {
+      state_->commit_trail.Append(response->commit);
+    } else {
+      state_->commit_trail.Clear();
+    }
+  }
   state_->snapshot = response->snapshot;
   state_->candidate_window.SetExpanded(false);
   ShowCandidateWindow();

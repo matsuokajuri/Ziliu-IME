@@ -141,6 +141,21 @@ void TestLeftContext() {
   Expect(ipc::EncodeRequest(plain, 12, &bytes) && ipc::DecodeRequest(bytes, &decoded) &&
              decoded.left_context.empty(),
          "older-protocol requests still decode");
+
+  Request report{8, 9, Command::kReportEdit,
+                 static_cast<std::uint32_t>(ipc::EditReport::kDeletedVerified)};
+  report.edit_text = L"油箱";
+  Expect(ipc::EncodeRequest(report, &bytes) && ipc::DecodeRequest(bytes, &decoded) &&
+             decoded.edit_text == L"油箱" && decoded.left_context.empty(),
+         "edit reports round-trip over protocol v14");
+  Expect(!ipc::EncodeRequest(report, 13, &bytes), "protocol v13 cannot carry edit reports");
+  report.edit_text.assign(ipc::kMaximumEditCharacters + 1, L'字');
+  Expect(!ipc::EncodeRequest(report, &bytes), "edit text is bounded");
+  plain.edit_text = L"x";
+  Expect(!ipc::EncodeRequest(plain, &bytes), "only kReportEdit may carry edit text");
+  plain.edit_text.clear();
+  Expect(ipc::EncodeRequest(plain, 13, &bytes) && ipc::DecodeRequest(bytes, &decoded),
+         "a v13 client still works with this Broker");
 }
 
 class HealthTestEngine final : public UnversionedTestEngine {

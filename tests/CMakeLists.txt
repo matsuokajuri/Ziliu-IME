@@ -23,6 +23,21 @@ target_link_libraries(ziliu_tsf_left_context_tests PRIVATE ole32 uuid)
 ziliu_configure_target(ziliu_tsf_left_context_tests)
 add_test(NAME ziliu_tsf_left_context_tests COMMAND ziliu_tsf_left_context_tests)
 
+# The real text service against an in-memory text store and Broker. In its own
+# directory: beside ZiliuBroker.exe the service would launch that program.
+add_executable(ziliu_tsf_typing_trace_tests tsf_typing_trace_tests.cpp
+  ../src/tsf/src/text_service.cpp ../src/tsf/src/language_bar_button.cpp)
+target_include_directories(ziliu_tsf_typing_trace_tests
+  PRIVATE ../src/tsf/include ../src/ipc/include)
+target_link_libraries(ziliu_tsf_typing_trace_tests
+  PRIVATE ziliu_core ziliu_ui ole32 oleaut32 shell32 uuid)
+set_target_properties(ziliu_tsf_typing_trace_tests PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test-bin")
+ziliu_configure_target(ziliu_tsf_typing_trace_tests)
+add_test(NAME ziliu_tsf_typing_trace_tests
+         COMMAND ziliu_tsf_typing_trace_tests "${CMAKE_BINARY_DIR}/test-state/typing-trace")
+set_tests_properties(ziliu_tsf_typing_trace_tests PROPERTIES TIMEOUT 60)
+
 # A deliberately manual, visible host fixture for guest-only privacy acceptance.
 # It is excluded from normal builds and is not part of the product/package payload.
 add_executable(ziliu_alpha_input_scope_host WIN32 EXCLUDE_FROM_ALL alpha_input_scope_host.cpp)
