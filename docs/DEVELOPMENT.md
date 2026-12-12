@@ -46,6 +46,21 @@ build\windows-x64\bin\Release\ZiliuUsageStats.exe --print-drive
 评测只读第一页候选、从不上屏，状态放在一次性目录；统计工具只写脱敏结果。
 详见 [选词日志、统计与评测](USAGE-LOG.md)。
 
+## 装到本机日常使用
+
+```powershell
+pwsh -NoProfile -File scripts\install-local.ps1 -Stage            # 默认 Rime；-Engine cassotis 为言泉
+# 以下一行需要管理员权限；目录名每次换新，旧版本目录保留
+pwsh -NoProfile -File scripts\install-local.ps1 -Install -Name rime-YYYYMMDD
+pwsh -NoProfile -File scripts\install-local.ps1 -Autostart
+```
+
+之后停掉旧 Broker、启动新目录里的 `ZiliuBroker.exe`，并用新目录里的 `ZiliuUpdate.exe` 重新运行
+`scripts\register-monthly-update.ps1`。已打开的软件要重启才会加载新的 TIP。
+
+改动 `data/ziliu/rime_ice.custom.yaml` 的拼写规则后，除 `ziliu-eval-v1` 外还要跑
+`-Cases data\eval\ziliu-mixed-v1.tsv`（混输与打反）。
+
 ## 代码规则
 
 - 所有源文件使用 UTF-8。
