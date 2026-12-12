@@ -19,6 +19,8 @@ function Update-Pascal([string]$Path, [string]$Before, [string]$After) {
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ZiliuCassotisHost.lpr') -Destination (Join-Path $SourceDirectory 'service')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'nc_windows_runtime.pas') -Destination (Join-Path $SourceDirectory 'common')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'nc_personal_ranker.pas') -Destination (Join-Path $SourceDirectory 'engine')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'nc_private_context.pas') -Destination (Join-Path $SourceDirectory 'dictionary')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ziliu_engine.inc') -Destination (Join-Path $SourceDirectory 'engine')
 $charLm = 'host\nc_char_lm_host.pas'
 $repair = 'host\nc_lm_repair_host.pas'
 $sqlite = 'dictionary\nc_sqlite.pas'
@@ -202,4 +204,132 @@ begin
 end;
 
 function TncEngineService.ImportUserWords(const path: string; out entries, imported: Integer): Boolean;
+"@
+
+# The characters before the caret that a choice was made after are document
+# text: keep them only as keyed hashes (nc_private_context.pas). Lookups are by
+# equality, so the learned bonus is the same.
+$dictionary = 'engine\nc_dictionary_sqlite.pas'
+Update-Pascal $dictionary 'uses nc_chinese_script;' 'uses nc_chinese_script, nc_private_context;'
+Update-Pascal $dictionary @"
+    if execute_statement(insert_sql) and execute_statement(update_sql) then
+    begin
+        if m_context_query_choice_bonus_cache <> nil then
+"@ @"
+    context_value := nc_protect_context(context_value);
+    if context_value = '' then Exit;
+    if execute_statement(insert_sql) and execute_statement(update_sql) then
+    begin
+        if m_context_query_choice_bonus_cache <> nil then
+"@
+Update-Pascal $dictionary @"
+    try
+        if m_stmt_context_query_choice_bonus = nil then
+"@ @"
+    context_value := nc_protect_context(context_value);
+    if context_value = '' then Exit;
+    try
+        if m_stmt_context_query_choice_bonus = nil then
+"@
+
+# Input habits the stock engine does not cover (ziliu_engine.inc): a single
+# initial ranked by the text before it, a last syllable typed as its initial in
+# a phrase that is no dictionary word, and one transposed pair of letters.
+$engine = 'engine\nc_engine_intf.pas'
+Update-Pascal $engine @"
+        m_single_char_lm_logp: TArray<Single>;
+"@ @"
+        m_single_char_lm_logp: TArray<Single>;
+        m_ziliu_heads: array of record key, text: string; end;
+"@
+Update-Pascal $engine @"
+        function apply_mixed_abbreviation_top(var candidates: TncCandidateList;
+"@ @"
+        function ziliu_ranking_context: string;
+        function ziliu_swap_trailing_ian(const value: string): string;
+        function ziliu_apply_trailing_initial(var candidates: TncCandidateList;
+            var source_indices: TArray<Integer>; const page_size: Integer): Boolean;
+        function ziliu_offer_swapped_syllable(var candidates: TncCandidateList;
+            var source_indices: TArray<Integer>; const page_size: Integer): Boolean;
+        function apply_mixed_abbreviation_top(var candidates: TncCandidateList;
+"@
+Update-Pascal $engine @"
+function TncEngine.build_tail_word_candidates(const syllables: TncPinyinParseResult;
+"@ @"
+{`$I ziliu_engine.inc}
+
+function TncEngine.build_tail_word_candidates(const syllables: TncPinyinParseResult;
+"@
+# One letter is no syllable to the model ordering, and left before it runs.
+Update-Pascal $engine @"
+        not nc_is_canonical_pinyin_syllable(LowerCase(query)) then
+        Exit;
+    // Learned query choices keep their place.
+"@ @"
+        not (nc_is_canonical_pinyin_syllable(LowerCase(query)) or
+        ((Length(query) = 1) and CharInSet(query[1], ['b'..'d', 'f'..'h', 'j'..'n', 'p'..'t', 'w'..'z']))) then
+        Exit;
+    // Learned query choices keep their place.
+"@
+Update-Pascal $engine @"
+    if m_last_lookup_all_initial_fast then
+    begin
+        page_count := get_page_count_internal(page_size);
+"@ @"
+    if m_last_lookup_all_initial_fast then
+    begin
+        if (Length(normalized_pinyin) = 1) and not is_shuangpin_input then
+            single_chars_lm_ordered := order_single_chars_by_lm(ziliu_ranking_context,
+                normalized_pinyin);
+        page_count := get_page_count_internal(page_size);
+"@
+Update-Pascal $engine @"
+            if apply_mixed_abbreviation_top(Result, visible_source_indices,
+                visible_page_size) then
+                short_context_swapped := True;
+"@ @"
+            if apply_mixed_abbreviation_top(Result, visible_source_indices,
+                visible_page_size) then
+                short_context_swapped := True;
+            if ziliu_offer_swapped_syllable(Result, visible_source_indices,
+                visible_page_size) then
+                short_context_swapped := True;
+            if ziliu_apply_trailing_initial(Result, visible_source_indices,
+                visible_page_size) then
+                short_context_swapped := True;
+"@
+Update-Pascal $engine @"
+        m_last_lookup_key := lookup_text;
+        if is_compact_all_single_initial_query_text(lookup_text, 8) then
+"@ @"
+        if has_safe_trailing_initial_typing_state and
+            not ((m_dictionary <> nil) and
+            m_dictionary.lookup_mixed_abbreviation_words(lookup_text, mixed_abbreviation_words)) then
+        begin
+            normalized_lookup_text := ziliu_swap_trailing_ian(lookup_text);
+            if normalized_lookup_text <> '' then
+            begin
+                m_last_lookup_normalized_from := lookup_text;
+                lookup_text := normalized_lookup_text;
+            end;
+        end;
+        m_last_lookup_key := lookup_text;
+        if is_compact_all_single_initial_query_text(lookup_text, 8) then
+"@
+# Upstream stops correcting a transposed pair beyond eight letters, about three
+# syllables. Parsing is cached; inputs up to here cost well under a millisecond.
+Update-Pascal $engine @"
+    if Length(value) > 8 then
+    begin
+        Exit;
+    end;
+
+    best_value := '';
+"@ @"
+    if Length(value) > 24 then
+    begin
+        Exit;
+    end;
+
+    best_value := '';
 "@

@@ -15,7 +15,7 @@ foreach ($line in (Get-Content -LiteralPath $Log)) {
         $unit = $Matches[1].ToLowerInvariant().Replace('\', '/')
         $code = $Matches[2]
         if ($unit -eq 'common/nc_windows_runtime.pas' -or $unit -eq 'host/nc_model_assets.pas' -or
-            $unit -eq 'engine/nc_personal_ranker.pas') {
+            $unit -eq 'engine/nc_personal_ranker.pas' -or $unit -eq 'dictionary/nc_private_context.pas') {
             if ($EmitBaseline -and $unit -eq 'host/nc_model_assets.pas') { continue }
             throw "First-party/platform boundary compile warning: $line"
         }

@@ -24,6 +24,7 @@ uses
     nc_ipc_dispatcher,
     nc_engine_service,
     nc_personal_ranker,
+    nc_private_context,
     nc_windows_runtime;
 
 type
@@ -323,6 +324,8 @@ begin
     nc_set_runtime_cpu_budget;
     if not FileExists(options.simplified_db) or not FileExists(options.traditional_db) then
         raise Exception.Create('A base dictionary is missing');
+    // Before the engine opens it: convert contexts stored in clear.
+    nc_private_context_open(options.user_db);
     service := TncEngineService.Create(options.simplified_db, options.traditional_db,
         options.user_db);
     try

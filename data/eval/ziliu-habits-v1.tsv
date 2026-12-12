@@ -1,0 +1,34 @@
+# Ziliu typing-habit set v1: last syllable cut to its initial, single initials ranked by
+# the text before them, one transposed pair; "plain" inputs must keep their reading.
+# Same format as ziliu-eval-v1.tsv. UTF-8, tabs.
+id	category	left_context	pinyin	expected
+h01	abbr		zhoumoq	周末去
+h02	abbr		jintianw	今天我
+h03	abbr		jintiantianq	今天天气
+h04	abbr		wozhidaol	我知道了
+h05	abbr		tamendoub	他们都不
+h06	abbr		keyim	可以吗
+h07	abbr		woyaoq	我要去
+h08	abbr		youyidaot	有一道题
+h09	abbr		huijial	回家了
+h10	abbr		mingtianshangw	明天上午
+h11	abbr		beijingd	北京的
+h12	abbr		jiayouzh	加油站
+h13	abbr		bianlid	便利店
+h14	abbr		duibuq	对不起
+h15	initial	我去给汽车	d	的
+h16	initial	发来了期末考试	d	的
+h17	initial	我发现有一道题	d	的
+h18	initial	大家	d	都
+h19	initial	今天天气	h	很
+h20	initial	我	s	是
+h21	swap		shunbain	顺便
+h22	swap		mingtain	明天
+h23	swap		jintain	今天
+h24	swap		waimain	外面
+h25	swap		qingkaung	情况
+h26	swap		womne	我们
+h27	swap		kongjain	空间
+h28	plain		haiban	还办
+h29	plain		bain	百年
+h30	plain		tamen	他们

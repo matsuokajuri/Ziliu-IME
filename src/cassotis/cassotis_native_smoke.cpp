@@ -6,6 +6,7 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -188,6 +189,27 @@ int CheckExtensions(const std::filesystem::path& runtime, const std::filesystem:
     const auto removed = FirstCandidate(*engine, L"ziliu");
     std::cout << "ziliu first after removing: " << Utf8(removed) << "\n";
     if (removed == L"字流") return Error("user patch did not remove the word");
+  }
+  {
+    // The text before the caret of a learned choice must not be readable in
+    // the user dictionary, nor survive from a version that stored it in clear.
+    auto engine = WaitForEngine(make(L"contexts", {}), false);
+    if (!engine) return Error("host for the context check did not start");
+    engine->Reset();
+    engine->SetLeftContext(L"请发到我的电子");
+    if (!Type(*engine, L"youxiang") || engine->Select(0).commit.empty())
+      return Error("context fixture did not commit");
+    engine.reset();
+    std::string bytes;
+    for (const auto& entry : std::filesystem::directory_iterator(folder / L"contexts")) {
+      std::ifstream stream(entry.path(), std::ios::binary);
+      bytes.append(std::istreambuf_iterator<char>(stream), {});
+    }
+    if (bytes.find(Utf8(L"邮箱")) == std::string::npos) return Error("nothing was learned");
+    if (bytes.find(Utf8(L"的电子")) != std::string::npos ||
+        bytes.find(Utf8(L"电子")) != std::string::npos)
+      return Error("document text was stored in clear in the user dictionary");
+    std::cout << "learned contexts: stored as keyed hashes only\n";
   }
   return 0;
 }

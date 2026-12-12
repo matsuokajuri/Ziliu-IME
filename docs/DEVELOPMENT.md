@@ -41,6 +41,8 @@ pwsh -NoProfile -File scripts\run-eval.ps1
 build\windows-x64\bin\Release\ZiliuUsageStats.exe --print-drive
 ```
 
+改动引擎覆盖层后，另用 `-Cases data\eval\ziliu-habits-v1.tsv` 检查输入习惯用例（简拼、声母、打反）。
+
 评测只读第一页候选、从不上屏，状态放在一次性目录；统计工具只写脱敏结果。
 详见 [选词日志、统计与评测](USAGE-LOG.md)。
 
