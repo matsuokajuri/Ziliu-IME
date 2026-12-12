@@ -427,13 +427,16 @@ void NextMessage() {
 }
 
 // Returns whether the input method ate the key; otherwise the field edits itself.
+// tests: 1 as usual, 2 for a host that tests twice, 0 for one that only delivers.
+// A host may also deliver a key the test declined.
+bool g_always_deliver = false;
 bool Press(Field& field, WPARAM key, int tests = 1) {
   NextMessage();
   BOOL eaten = FALSE;
   for (int i = 0; i < tests; ++i) {
     static_cast<void>(g_service->OnTestKeyDown(field.context.Get(), key, 1, &eaten));
   }
-  if (eaten != FALSE) {
+  if (eaten != FALSE || tests == 0 || g_always_deliver) {
     eaten = FALSE;
     static_cast<void>(g_service->OnKeyDown(field.context.Get(), key, 1, &eaten));
   }
@@ -581,6 +584,29 @@ void TestReadableField(Field& field) {
   g_events.clear();
   Press(field, VK_BACK);
   Expect(g_events.empty() && g_reports.empty() == false, "no deletion is reported across focus loss");
+}
+
+// RichEdit in TSF mode (Notepad) never calls OnTestKeyDown.
+void TestDeliveringHost(Field& field) {
+  for (const int tests : {0, 1}) {
+    NewBroker();
+    g_always_deliver = tests == 1;
+    field.Focus();
+    auto& store = *field.store.Get();
+    store.Replace(0, static_cast<LONG>(store.text.size()), L"");
+    for (const char c : std::string("youxiang")) Press(field, WPARAM(c - 'a' + 'A'), tests);
+    Press(field, VK_SPACE, tests);
+    Press(field, VK_BACK, tests);
+    Press(field, VK_BACK, tests);
+    Press(field, VK_BACK, tests);
+    const auto deleted = Deletions();
+    Expect(store.text.empty() && deleted.size() == 2 && deleted[0].commit == L"想" &&
+               deleted[1].commit == L"又" && deleted[1].verified,
+           tests == 0 ? "a host that only delivers keys is observed"
+                      : "a key both tested and delivered counts once");
+    LeaveField();
+  }
+  g_always_deliver = false;
 }
 
 void TestUnreadableField(Field& field) {
@@ -756,12 +782,14 @@ int main(int argc, char** argv) {
     Field::Check(service->ActivateEx(&service_manager, client, 0), "text service");
     {
       Field readable(manager.Get(), client, window);
+      Field delivering(manager.Get(), client, window);
       Field unreadable(manager.Get(), client, window);
       Field private_field(manager.Get(), client, window);
       Field password(manager.Get(), client, window);
       Field refusing(manager.Get(), client, window);
       Field switched(manager.Get(), client, window);
       TestReadableField(readable);
+      TestDeliveringHost(delivering);
       TestUnreadableField(unreadable);
       TestPrivacy(private_field, password, refusing);
       TestSwitches(switched, root / "Ziliu" / "settings.ini");

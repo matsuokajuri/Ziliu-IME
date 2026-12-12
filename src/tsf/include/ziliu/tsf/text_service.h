@@ -94,7 +94,9 @@ class TextService final : public ITfTextInputProcessorEx,
   [[nodiscard]] bool MayReportEdits() const;
   bool ReportEdit(core::ipc::EditReport report, std::wstring text = {},
                   std::size_t after_caret = 0);
-  void ObserveApplicationKey(ITfContext* context, WPARAM key, LPARAM key_data);
+  // `cookie` is the caller's edit lock, or nullptr outside one.
+  void ObserveApplicationKey(ITfContext* context, const TfEditCookie* cookie, WPARAM key,
+                             LPARAM key_data);
   HRESULT ApplyKeyResponse(ITfContext* context, WPARAM wparam, BOOL* eaten);
   HRESULT ApplyCompositionEdit(TfEditCookie edit_cookie, ITfContext* context);
   HRESULT VerifyCommittedPairCaret(TfEditCookie edit_cookie, ITfContext* context);

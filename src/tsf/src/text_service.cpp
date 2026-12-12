@@ -62,6 +62,7 @@ struct TextServiceState {
   detail::CommitTrail commit_trail;
   LONG last_backspace_time = 0;
   LPARAM last_backspace_data = 0;
+  LPARAM key_down_data = 0;
   std::wstring committed_pair;
   HWND committed_pair_focus = nullptr;
   HWND committed_pair_foreground = nullptr;
@@ -836,7 +837,10 @@ bool TextService::ReportEdit(core::ipc::EditReport report, std::wstring text,
 
 // A key the application will handle itself. Only Backspace directly after text
 // Ziliu committed is of interest; the key is never eaten.
-void TextService::ObserveApplicationKey(ITfContext* context, WPARAM key, LPARAM key_data) {
+// Hosts differ: most test a key first, RichEdit in TSF mode (Notepad) only ever
+// delivers it, so both entry points observe and one message counts once.
+void TextService::ObserveApplicationKey(ITfContext* context, const TfEditCookie* cookie,
+                                        WPARAM key, LPARAM key_data) {
   if (state_->commit_trail.empty()) {
     return;
   }
@@ -854,7 +858,7 @@ void TextService::ObserveApplicationKey(ITfContext* context, WPARAM key, LPARAM 
     state_->commit_trail.OnOtherKey();
     return;
   }
-  // Some hosts test the same key message more than once.
+  // Tested, delivered, or tested more than once: the same key message.
   const LONG time = GetMessageTime();
   if (time == state_->last_backspace_time && key_data == state_->last_backspace_data) {
     return;
@@ -865,7 +869,9 @@ void TextService::ObserveApplicationKey(ITfContext* context, WPARAM key, LPARAM 
     state_->commit_trail.Clear();
     return;
   }
-  auto probe = detail::ProbeCaret(context, client_id_, activation_flags_);
+  auto probe = cookie != nullptr
+                   ? detail::ProbeCaretLocked(context, *cookie)
+                   : detail::ProbeCaret(context, client_id_, activation_flags_);
   if (probe.privacy != detail::InputPrivacy::kOrdinary || !probe.insertion_point) {
     state_->commit_trail.Clear();
   } else if (auto deletion = state_->commit_trail.OnBackspace(probe.before)) {
@@ -1492,7 +1498,7 @@ STDMETHODIMP TextService::OnTestKeyDown(ITfContext* context, WPARAM wparam, LPAR
     state_->switch_key_used = true;
   }
   if (!ShouldHandleKey(wparam)) {
-    ObserveApplicationKey(context, wparam, lparam);
+    ObserveApplicationKey(context, nullptr, wparam, lparam);
     *eaten = FALSE;
     return S_OK;
   }
@@ -1503,7 +1509,7 @@ STDMETHODIMP TextService::OnTestKeyDown(ITfContext* context, WPARAM wparam, LPAR
 
 STDMETHODIMP TextService::OnKeyDown(ITfContext* context, WPARAM wparam, LPARAM lparam,
                                     BOOL* eaten) {
-  static_cast<void>(lparam);
+  state_->key_down_data = lparam;
   return RequestKeyEdit(context, wparam, false, eaten);
 }
 
@@ -1547,6 +1553,7 @@ HRESULT TextService::HandleKeyDown(TfEditCookie cookie, ITfContext* context,
     state_->switch_key_used = true;
   }
   if (!ShouldHandleKey(wparam)) {
+    ObserveApplicationKey(context, &cookie, wparam, state_->key_down_data);
     return S_OK;
   }
   const bool shifted = HasShiftModifier() ||

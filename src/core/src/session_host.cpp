@@ -43,6 +43,13 @@ std::vector<std::wstring> PageTexts(const CompositionSnapshot& snapshot) {
   return texts;
 }
 
+std::size_t PreeditLetters(const CompositionSnapshot& snapshot) {
+  return static_cast<std::size_t>(
+      std::count_if(snapshot.preedit.begin(), snapshot.preedit.end(), [](wchar_t c) {
+        return (c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z');
+      }));
+}
+
 // Longer than the client's own trail, so every deletion it reports fits.
 constexpr std::size_t kMaximumTrail = 4 * ipc::kMaximumEditCharacters;
 
@@ -346,7 +353,6 @@ ipc::Response SessionHost::Handle(const ipc::Request& request) {
       if (tracking && response.consumed && session.composing) {
         ++session.backspaces;
         session.page = 0;
-        if (!session.keys.empty()) session.keys.pop_back();
         step.emplace(usage::StepKind::kBackspace, 0);
       }
       break;
@@ -461,6 +467,17 @@ ipc::Response SessionHost::Handle(const ipc::Request& request) {
   SetHasInput(session, !response.snapshot.empty());
   if (tracking) {
     const bool continues = !response.snapshot.empty();
+    const auto letters = PreeditLetters(response.snapshot);
+    if (step && step->first == usage::StepKind::kBackspace) {
+      // After a partial selection the engine's first Backspace takes the
+      // selection back: its letters return and none was deleted.
+      if (letters > session.preedit_letters) {
+        step->second = 1;
+      } else if (!session.keys.empty()) {
+        session.keys.pop_back();
+      }
+    }
+    session.preedit_letters = letters;
     if (step && session.composing) {
       TrackStep(session, step->first, step->second, response.snapshot);
     }

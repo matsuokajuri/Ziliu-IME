@@ -43,7 +43,7 @@ enum class TextOrigin : std::uint8_t {
 enum class StepKind : std::uint8_t {
   kLetter,     // value: the lowercase letter.
   kSeparator,
-  kBackspace,  // Inside the composition.
+  kBackspace,  // Inside the composition. value: 1 if it undid a partial selection.
   kPageUp,     // value: the page shown afterwards (0 = first).
   kPageDown,
   kSelect,     // value: the index chosen on the page.

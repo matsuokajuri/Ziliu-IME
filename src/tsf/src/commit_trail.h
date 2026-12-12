@@ -92,6 +92,33 @@ struct CaretProbe {
   std::optional<std::wstring> before;
 };
 
+// Under a lock the caller already holds.
+inline CaretProbe ProbeCaretLocked(ITfContext* context, TfEditCookie cookie) {
+  CaretProbe probe;
+  probe.privacy = ClassifyScope(context, cookie);
+  if (probe.privacy != InputPrivacy::kOrdinary) return probe;
+  TF_SELECTION selection{};
+  ULONG fetched = 0;
+  const HRESULT selected =
+      context->GetSelection(cookie, TF_DEFAULT_SELECTION, 1, &selection, &fetched);
+  Microsoft::WRL::ComPtr<ITfRange> range;
+  range.Attach(selection.range);
+  BOOL empty = FALSE;
+  if (selected != S_OK || fetched != 1 || !range || range->IsEmpty(cookie, &empty) != S_OK) {
+    return probe;
+  }
+  probe.insertion_point = empty != FALSE;
+  if (!probe.insertion_point) return probe;
+  auto text = ReadLeftContext(context, cookie, CommitTrail::kLimit);
+  TF_STATUS status{};
+  const bool transitory =
+      FAILED(context->GetStatus(&status)) || (status.dwStaticFlags & TF_SS_TRANSITORY) != 0;
+  // Nothing in front of the caret is evidence only from a real document;
+  // transitory stores (IMM32 programs) simply do not expose theirs.
+  if (!text.empty() || !transitory) probe.before = std::move(text);
+  return probe;
+}
+
 class CaretProbeSession final : public ITfEditSession {
  public:
   explicit CaretProbeSession(ITfContext* context) : context_(context) {}
@@ -114,27 +141,7 @@ class CaretProbeSession final : public ITfEditSession {
   }
 
   STDMETHODIMP DoEditSession(TfEditCookie cookie) override {
-    probe_.privacy = ClassifyScope(context_.Get(), cookie);
-    if (probe_.privacy != InputPrivacy::kOrdinary) return S_OK;
-    TF_SELECTION selection{};
-    ULONG fetched = 0;
-    const HRESULT selected =
-        context_->GetSelection(cookie, TF_DEFAULT_SELECTION, 1, &selection, &fetched);
-    Microsoft::WRL::ComPtr<ITfRange> range;
-    range.Attach(selection.range);
-    BOOL empty = FALSE;
-    if (selected != S_OK || fetched != 1 || !range || range->IsEmpty(cookie, &empty) != S_OK) {
-      return S_OK;
-    }
-    probe_.insertion_point = empty != FALSE;
-    if (!probe_.insertion_point) return S_OK;
-    auto text = ReadLeftContext(context_.Get(), cookie, CommitTrail::kLimit);
-    TF_STATUS status{};
-    const bool transitory = FAILED(context_->GetStatus(&status)) ||
-                            (status.dwStaticFlags & TF_SS_TRANSITORY) != 0;
-    // Nothing in front of the caret is evidence only from a real document;
-    // transitory stores (IMM32 programs) simply do not expose theirs.
-    if (!text.empty() || !transitory) probe_.before = std::move(text);
+    probe_ = ProbeCaretLocked(context_.Get(), cookie);
     return S_OK;
   }
 

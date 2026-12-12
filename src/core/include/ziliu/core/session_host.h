@@ -80,6 +80,7 @@ class SessionHost final {
     std::uint64_t composition = 0;
     std::wstring keys;
     std::uint32_t backspaces = 0;
+    std::size_t preedit_letters = 0;  // In the preedit after the last request.
     std::uint32_t page = 0;
     std::uint32_t page_size = 5;
     std::uint32_t pending_left_context_length = 0;

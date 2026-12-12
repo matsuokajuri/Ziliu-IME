@@ -5,6 +5,7 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -420,6 +421,62 @@ void TestAggregate() {
   Expect(usage::Aggregate(split, single).words.empty(), "partial selections are not word rows");
 }
 
+// Cassotis: the first Backspace after a partial selection takes it back.
+class UndoEngine final : public ziliu::core::Engine {
+ public:
+  void Reset() override { head_.clear(); rest_.clear(); }
+  bool ProcessLetter(wchar_t letter) override { rest_.push_back(letter); return true; }
+  bool ProcessSeparator() override { return false; }
+  bool Backspace() override {
+    if (!head_.empty()) {
+      rest_ = std::exchange(head_, {}) + rest_;
+    } else if (rest_.empty()) {
+      return false;
+    } else {
+      rest_.pop_back();
+    }
+    return true;
+  }
+  bool PageUp() override { return false; }
+  bool PageDown() override { return false; }
+  void SetCandidatePageSize(std::size_t) override {}
+  void SetCandidateWindowPageCount(std::size_t) override {}
+  void SetTraditional(bool) override {}
+  void SetChineseCandidatesOnly(bool) override {}
+  ziliu::core::SelectionResult Select(std::size_t index) override {
+    if (index == 1) {
+      head_ = rest_.substr(0, 4);
+      rest_.erase(0, 4);
+      return {true, L""};
+    }
+    Reset();
+    return {true, L"顺便"};
+  }
+  [[nodiscard]] ziliu::core::CompositionSnapshot Snapshot() const override {
+    if (rest_.empty()) return {};
+    return {rest_, {{L"顺便", L"", 0}, {L"顺", L"", 0}}, 0};
+  }
+
+ private:
+  std::wstring head_;
+  std::wstring rest_;
+};
+
+void TestUndoneSelection() {
+  std::vector<usage::Event> events;
+  ziliu::core::SessionHost host([](bool) { return std::make_unique<UndoEngine>(); });
+  host.SetUsageObserver([&](usage::Event&& event) { events.push_back(std::move(event)); });
+  const auto session = Create(host, false);
+  Type(host, session, L"shunbain");
+  Send(host, session, Command::kSelectCandidate, 1);
+  for (int i = 0; i < 5; ++i) Send(host, session, Command::kBackspace);
+  Type(host, session, L"bian");
+  Send(host, session, Command::kSelectCandidate, 0);
+  Expect(events.size() == 2 && events[1].keys == L"shunbian" && events[1].backspaces == 5 &&
+             events[1].steps[0].value == 1 && events[1].steps[1].value == 0,
+         "taking a selection back deletes no letter");
+}
+
 // Selections and deletions of one session whose client reports edits.
 class Trace final {
  public:
@@ -515,6 +572,7 @@ int main() {
   TestSessionTracking();
   TestAggregate();
   TestEditReports();
+  TestUndoneSelection();
   TestObservedCorrections();
   if (failures != 0) {
     std::cerr << failures << " usage log test(s) failed\n";
