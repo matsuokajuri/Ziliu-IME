@@ -19,3 +19,26 @@ patch:
   translator/core_word_length: 4
   translator/max_word_length: 7
   translator/max_homophones: 8
+
+  # 音节内相邻字母打反（shunbain、mingtain、womne）。上游为
+  # 迁就混输关掉了其中几条；这里用 fuzz 而不是 derive：带惩罚，正常拼写和全拼＋
+  # 首字母混输始终优先。不含 uo/ou、ei/ie 互换：它们本身都是常用音节（手/说、都/多）。
+  # 度量：data/eval/ziliu-mixed-v1.tsv。
+  speller/algebra/+:
+    - fuzz/^((?:[zcs]h|[bpmfdtnlgkhjqxrzcsyw]))an$/$1na/
+    - fuzz/^((?:[zcs]h|[bpmfdtnlgkhjqxrzcsyw]))en$/$1ne/
+    - fuzz/^((?:[zcs]h|[bpmfdtnlgkhjqxrzcsyw]))in$/$1ni/
+    - fuzz/^((?:[zcs]h|[bpmfdtnlgkhjqxrzcsyw]))un$/$1nu/
+    - fuzz/^((?:[zcs]h|[bpmfdtnlgkhjqxrzcsyw]))uan$/$1una/
+    - fuzz/^([bpmdtnljqx])ian$/$1ain/
+    - fuzz/^([bpmdtnljqx])ian$/$1ina/
+    - fuzz/^([jqxnl])iang$/$1iagn/
+    - fuzz/^([bpmdtnljqx])iao$/$1aio/
+    - fuzz/^([jqxld])ia$/$1ai/
+    - fuzz/^([bpmdtnlzcsr]|[zcs]h)ai$/$1ia/
+    - fuzz/^([sz]|[zs]h)ei$/$1ie/
+    - fuzz/^(t)ie$/$1ei/
+    - fuzz/^([zcs]h|[gkh])uai$/$1uia/
+    - fuzz/^(d)ui$/$1iu/
+    # zohng → zhong、sohu → shou；不含 i，否则 shui 的派生会占用 sihu（似乎）
+    - fuzz/^([zcs])h([aeou])(.+)$/$1$2h$3/
