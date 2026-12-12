@@ -1,0 +1,27 @@
+# 字流对万象拼音标准版（rime-wanxiang v18.3.0）的最小覆盖层。
+# encoding: utf-8
+#
+# 方案自带语法模型配置，模型文件 wanxiang-lts-zh-hans.gram 放在数据目录即生效。
+
+patch:
+  menu/page_size: 9
+
+  # 音节内相邻字母打反，与 data/ziliu/rime_ice.custom.yaml 相同。
+  speller/algebra/+:
+    - fuzz/^((?:[zcs]h|[bpmfdtnlgkhjqxrzcsyw]))an$/$1na/
+    - fuzz/^((?:[zcs]h|[bpmfdtnlgkhjqxrzcsyw]))en$/$1ne/
+    - fuzz/^((?:[zcs]h|[bpmfdtnlgkhjqxrzcsyw]))in$/$1ni/
+    - fuzz/^((?:[zcs]h|[bpmfdtnlgkhjqxrzcsyw]))un$/$1nu/
+    - fuzz/^((?:[zcs]h|[bpmfdtnlgkhjqxrzcsyw]))uan$/$1una/
+    - fuzz/^([bpmdtnljqx])ian$/$1ain/
+    - fuzz/^([bpmdtnljqx])ian$/$1ina/
+    - fuzz/^([jqxnl])iang$/$1iagn/
+    - fuzz/^([bpmdtnljqx])iao$/$1aio/
+    - fuzz/^([jqxld])ia$/$1ai/
+    - fuzz/^([bpmdtnlzcsr]|[zcs]h)ai$/$1ia/
+    - fuzz/^([sz]|[zs]h)ei$/$1ie/
+    - fuzz/^(t)ie$/$1ei/
+    - fuzz/^([zcs]h|[gkh])uai$/$1uia/
+    - fuzz/^(d)ui$/$1iu/
+    # zohng → zhong、sohu → shou；不含 i，否则 shui 的派生会占用 sihu（似乎）
+    - fuzz/^([zcs])h([aeou])(.+)$/$1$2h$3/

@@ -205,7 +205,34 @@ std::filesystem::path ExecutableDirectory() {
   return std::filesystem::path(path).parent_path();
 }
 
-std::filesystem::path UserDataDirectory() {
+// Every scheme brings its own default.yaml, Lua and OpenCC files, so each has a
+// data folder of its own, and a user folder so that learning does not mix.
+struct SchemeInfo {
+  const wchar_t* shared_folder;  // Below data.
+  const wchar_t* user_folder;    // Below Ziliu in LOCALAPPDATA.
+  const char* schema_id;
+  const wchar_t* overlay;
+  std::span<const std::uint64_t> released_overlays;
+  // Rime options that turn traditional output on and off.
+  const char* traditional_option;
+};
+
+const SchemeInfo& Info(core::PinyinScheme scheme) {
+  static const SchemeInfo ice{L"rime", L"Rime", "rime_ice", L"rime_ice.custom.yaml",
+                              kReleasedRimeIceOverlayHashes, "traditionalization"};
+  static const SchemeInfo frost{L"rime-frost", L"Rime-frost", "rime_frost",
+                                L"rime_frost.custom.yaml", {}, "traditionalization"};
+  static const SchemeInfo wanxiang{L"rime-wanxiang", L"Rime-wanxiang", "wanxiang",
+                                   L"wanxiang.custom.yaml", {}, "s2t"};
+  switch (scheme) {
+    case core::PinyinScheme::kFrost: return frost;
+    case core::PinyinScheme::kWanxiang: return wanxiang;
+    case core::PinyinScheme::kIce: break;
+  }
+  return ice;
+}
+
+std::filesystem::path UserDataDirectory(const SchemeInfo& scheme) {
   std::wstring override_path(32768, L'\0');
   const DWORD override_length =
       GetEnvironmentVariableW(L"ZILIU_RIME_USER_DATA_DIR", override_path.data(),
@@ -221,7 +248,7 @@ std::filesystem::path UserDataDirectory() {
     return {};
   }
   const std::filesystem::path result =
-      std::filesystem::path(local_app_data) / L"Ziliu" / L"Rime";
+      std::filesystem::path(local_app_data) / L"Ziliu" / scheme.user_folder;
   CoTaskMemFree(local_app_data);
   return result;
 }
@@ -240,19 +267,20 @@ class RimeRuntime final {
   RimeRuntime(const RimeRuntime&) = delete;
   RimeRuntime& operator=(const RimeRuntime&) = delete;
 
-  static RimeRuntime& Instance() {
-    static RimeRuntime runtime;
+  static RimeRuntime& Instance(core::PinyinScheme scheme = core::PinyinScheme::kIce) {
+    static RimeRuntime runtime(scheme);
     return runtime;
   }
 
   [[nodiscard]] RimeApi* api() const noexcept { return api_; }
+  [[nodiscard]] const SchemeInfo& scheme() const noexcept { return scheme_; }
 
  private:
-  RimeRuntime() { Initialize(); }
+  explicit RimeRuntime(core::PinyinScheme scheme) : scheme_(Info(scheme)) { Initialize(); }
 
   void Initialize() {
     const auto executable_directory = ExecutableDirectory();
-    const auto shared_data_path = executable_directory / L"data" / L"rime";
+    const auto shared_data_path = executable_directory / L"data" / scheme_.shared_folder;
     const auto library_path = executable_directory / L"rime.dll";
     std::error_code file_error;
     const bool has_library = std::filesystem::is_regular_file(library_path, file_error);
@@ -263,7 +291,7 @@ class RimeRuntime final {
       return;
     }
 
-    const auto user_data_path = UserDataDirectory();
+    const auto user_data_path = UserDataDirectory(scheme_);
     if (user_data_path.empty()) {
       return;
     }
@@ -275,9 +303,8 @@ class RimeRuntime final {
     if (!UpdateBundledOverlay(shared_data_path / L"default.custom.yaml",
                               user_data_path / L"default.custom.yaml",
                               kReleasedDefaultOverlayHashes) ||
-        !UpdateBundledOverlay(shared_data_path / L"rime_ice.custom.yaml",
-                              user_data_path / L"rime_ice.custom.yaml",
-                              kReleasedRimeIceOverlayHashes)) {
+        !UpdateBundledOverlay(shared_data_path / scheme_.overlay,
+                              user_data_path / scheme_.overlay, scheme_.released_overlays)) {
       return;
     }
 
@@ -342,6 +369,7 @@ class RimeRuntime final {
            api_->candidate_list_next != nullptr && api_->candidate_list_end != nullptr;
   }
 
+  const SchemeInfo& scheme_;
   HMODULE module_ = nullptr;
   RimeApi* api_ = nullptr;
   std::string shared_data_directory_;
@@ -350,7 +378,8 @@ class RimeRuntime final {
 
 class RimeEngine final : public core::Engine {
  public:
-  RimeEngine(RimeApi* api, RimeSessionId session_id) : api_(api), session_id_(session_id) {}
+  RimeEngine(RimeApi* api, RimeSessionId session_id, const SchemeInfo& scheme)
+      : api_(api), session_id_(session_id), scheme_(scheme) {}
   ~RimeEngine() override {
     api_->clear_composition(session_id_);
     api_->destroy_session(session_id_);
@@ -450,7 +479,7 @@ class RimeEngine final : public core::Engine {
 
   void SetTraditional(bool enabled) override {
     ResetPaging();
-    api_->set_option(session_id_, "traditionalization", enabled ? True : False);
+    api_->set_option(session_id_, scheme_.traditional_option, enabled ? True : False);
   }
 
   void SetChineseCandidatesOnly(bool enabled) override {
@@ -703,6 +732,7 @@ class RimeEngine final : public core::Engine {
 
   RimeApi* api_;
   RimeSessionId session_id_;
+  const SchemeInfo& scheme_;
   int candidate_offset_ = 0;
   std::size_t candidate_page_size_ = core::ipc::kMaximumCandidatesPerPage;
   std::size_t candidate_window_page_count_ = 1;
@@ -715,7 +745,8 @@ class RimeEngine final : public core::Engine {
 };
 
 std::unique_ptr<core::Engine> TryCreateRimeEngine(bool restricted) {
-  RimeApi* api = RimeRuntime::Instance().api();
+  const RimeRuntime& runtime = RimeRuntime::Instance();
+  RimeApi* api = runtime.api();
   if (api == nullptr) {
     return nullptr;
   }
@@ -723,17 +754,24 @@ std::unique_ptr<core::Engine> TryCreateRimeEngine(bool restricted) {
   if (session_id == 0) {
     return nullptr;
   }
-  if (!api->select_schema(session_id, restricted ? "ziliu_private" : "rime_ice")) {
+  if (!api->select_schema(session_id, restricted ? "ziliu_private" : runtime.scheme().schema_id)) {
     api->destroy_session(session_id);
     return nullptr;
   }
-  return std::make_unique<RimeEngine>(api, session_id);
+  return std::make_unique<RimeEngine>(api, session_id, runtime.scheme());
 }
 
 }  // namespace
 
-void WarmUpEngineRuntime() {
-  static_cast<void>(RimeRuntime::Instance());
+bool SchemeAvailable(core::PinyinScheme scheme) {
+  std::error_code error;
+  return std::filesystem::is_regular_file(ExecutableDirectory() / L"data" /
+                                              Info(scheme).shared_folder / L"default.yaml",
+                                          error);
+}
+
+void WarmUpEngineRuntime(core::PinyinScheme scheme) {
+  static_cast<void>(RimeRuntime::Instance(scheme));
 }
 
 std::unique_ptr<core::Engine> CreateEngine(bool restricted) {

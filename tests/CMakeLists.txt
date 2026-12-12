@@ -141,6 +141,17 @@ set_tests_properties(ziliu_rime_engine_tests PROPERTIES
   SKIP_RETURN_CODE 77
   TIMEOUT 120)
 
+# The optional schemes skip until scripts/fetch-rime-schemes.ps1 has run.
+add_executable(ziliu_rime_scheme_tests rime_scheme_tests.cpp)
+target_link_libraries(ziliu_rime_scheme_tests PRIVATE ziliu_broker_engine)
+add_dependencies(ziliu_rime_scheme_tests ZiliuBroker)
+ziliu_configure_target(ziliu_rime_scheme_tests)
+foreach(scheme IN ITEMS ice frost wanxiang)
+  add_test(NAME ziliu_rime_scheme_${scheme}
+           COMMAND ziliu_rime_scheme_tests ${scheme} "${CMAKE_BINARY_DIR}/test-state/rime-schemes")
+  set_tests_properties(ziliu_rime_scheme_${scheme} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+endforeach()
+
 add_executable(ziliu_usage_log_tests usage_log_tests.cpp)
 target_link_libraries(ziliu_usage_log_tests PRIVATE ziliu_core)
 ziliu_configure_target(ziliu_usage_log_tests)

@@ -68,14 +68,24 @@ std::unique_ptr<Engine> CreateEngine(const std::wstring& name, const fs::path& s
                                      const std::optional<fs::path>& runtime, std::string* error) {
   if (name == L"stub") return ziliu::core::CreateStubEngine();
 #if defined(ZILIU_EVAL_RIME)
-  if (name == L"rime") {
+  if (name == L"rime" || name.starts_with(L"rime-")) {
     if (!fs::exists(ExecutableDirectory() / L"rime.dll")) {
       *error = "rime.dll is not beside ZiliuEval.exe (run scripts/fetch-librime-runtime.ps1)";
       return nullptr;
     }
     // Must precede the first runtime use: deploys into the disposable state.
     SetEnvironmentVariableW(L"ZILIU_RIME_USER_DATA_DIR", (state / L"rime").c_str());
-    ziliu::broker::WarmUpEngineRuntime();
+    // "rime" is Rime Ice; "rime-frost" and "rime-wanxiang" name the others.
+    auto scheme = ziliu::core::PinyinScheme::kIce;
+    for (const auto other :
+         {ziliu::core::PinyinScheme::kFrost, ziliu::core::PinyinScheme::kWanxiang}) {
+      if (name == L"rime-" + fs::path(ziliu::core::PinyinSchemeName(other)).wstring()) scheme = other;
+    }
+    if (!ziliu::broker::SchemeAvailable(scheme)) {
+      *error = "the scheme's data is not installed beside ZiliuEval.exe";
+      return nullptr;
+    }
+    ziliu::broker::WarmUpEngineRuntime(scheme);
     auto engine = ziliu::broker::CreateEngine(false);
     // CreateEngine falls back to the stub when the runtime fails; refuse that.
     if (engine) {
@@ -114,7 +124,7 @@ std::unique_ptr<Engine> CreateEngine(const std::wstring& name, const fs::path& s
 }
 
 int Usage() {
-  std::cerr << "Usage: ZiliuEval --cases FILE [--engine rime|cassotis|stub] [--runtime DIR]\n"
+  std::cerr << "Usage: ZiliuEval --cases FILE [--engine rime|rime-frost|rime-wanxiang|cassotis|stub] [--runtime DIR]\n"
                "                 [--state DIR] [--report FILE.tsv] [--json FILE.json]\n";
   return 2;
 }

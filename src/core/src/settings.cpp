@@ -365,6 +365,11 @@ Settings ParseSettings(std::string_view text) {
       settings.private_processes = ParsePrivateProcessList(value);
     } else if (key == "usage_log") {
       ParseBoolean(value, &settings.usage_log);
+    } else if (key == "pinyin_scheme") {
+      for (const auto scheme :
+           {PinyinScheme::kIce, PinyinScheme::kFrost, PinyinScheme::kWanxiang}) {
+        if (value == PinyinSchemeName(scheme)) settings.pinyin_scheme = scheme;
+      }
     }
   }
   return settings;
@@ -463,7 +468,17 @@ std::string SerializeSettings(const Settings& settings) {
          "custom_theme_scale_with_windows=" +
          (settings.custom_theme_scale_with_windows ? "true" : "false") + "\n" +
          "private_processes=" + private_processes + "\n" +
-         "usage_log=" + (settings.usage_log ? "true" : "false") + "\n";
+         "usage_log=" + (settings.usage_log ? "true" : "false") + "\n" +
+         "pinyin_scheme=" + PinyinSchemeName(settings.pinyin_scheme) + "\n";
+}
+
+const char* PinyinSchemeName(PinyinScheme scheme) noexcept {
+  switch (scheme) {
+    case PinyinScheme::kFrost: return "frost";
+    case PinyinScheme::kWanxiang: return "wanxiang";
+    case PinyinScheme::kIce: break;
+  }
+  return "ice";
 }
 
 CandidatePageSlice MakeCandidatePageSlice(std::size_t candidate_total, std::size_t page_size,

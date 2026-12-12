@@ -1,0 +1,88 @@
+// One Rime scheme end to end in a disposable user folder: real candidates,
+// mixed and swapped input, editing, paging, traditional output, and a
+// restricted session that uses the scheme's static dictionary and learns nothing.
+#include "ziliu/broker/rime_engine.h"
+
+#include <windows.h>
+
+#include <cstdlib>
+#include <filesystem>
+#include <iostream>
+#include <string>
+
+namespace {
+
+int failures = 0;
+void Expect(bool condition, const char* message) {
+  if (!condition) {
+    std::cerr << "FAILED: " << message << '\n';
+    ++failures;
+  }
+}
+
+std::wstring First(ziliu::core::Engine& engine, std::wstring_view keys) {
+  engine.Reset();
+  for (const wchar_t key : keys) {
+    if (!engine.ProcessLetter(key)) return L"<declined>";
+  }
+  const auto snapshot = engine.Snapshot();
+  return snapshot.candidates.empty() ? L"" : snapshot.candidates.front().text;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  if (argc != 3) return 2;
+  auto scheme = ziliu::core::PinyinScheme::kIce;
+  for (const auto other : {ziliu::core::PinyinScheme::kFrost, ziliu::core::PinyinScheme::kWanxiang}) {
+    if (std::string(argv[1]) == ziliu::core::PinyinSchemeName(other)) scheme = other;
+  }
+  if (!ziliu::broker::SchemeAvailable(scheme)) {
+    std::cout << "scheme data not staged, skipped\n";
+    return 77;
+  }
+  const auto folder = std::filesystem::absolute(argv[2]) /
+                      (std::string(argv[1]) + "-" + std::to_string(GetCurrentProcessId()));
+  SetEnvironmentVariableW(L"ZILIU_RIME_USER_DATA_DIR", folder.c_str());
+  ziliu::broker::WarmUpEngineRuntime(scheme);
+  {
+    const auto engine = ziliu::broker::CreateEngine(false);
+    Expect(engine != nullptr && First(*engine, L"nihao") == L"你好", "full pinyin");
+    Expect(First(*engine, L"jiayouzh") == L"加油站", "last syllable as an initial");
+    Expect(First(*engine, L"shunbain") == L"顺便", "swapped letters");
+    Expect(First(*engine, L"womne") == L"我们", "swapped letters, upstream commented out");
+
+    Expect(First(*engine, L"nihaoo") != L"<declined>" && engine->Backspace() &&
+               engine->Snapshot().candidates.front().text == L"你好",
+           "Backspace removes one letter");
+    const auto before = engine->Snapshot().candidates.front().text;
+    Expect(engine->PageDown() && engine->Snapshot().candidates.front().text != before &&
+               engine->PageUp() && engine->Snapshot().candidates.front().text == before,
+           "paging");
+    engine->SetTraditional(true);
+    Expect(First(*engine, L"women") == L"我們", "traditional output on");
+    engine->SetTraditional(false);
+    Expect(First(*engine, L"women") == L"我们", "traditional output off");
+    Expect(First(*engine, L"nihao") == L"你好" && engine->Select(0).commit == L"你好", "commit");
+  }
+  {
+    const auto restricted = ziliu::broker::CreateEngine(true);
+    Expect(restricted != nullptr, "restricted session");
+    if (restricted != nullptr) {
+      const auto usual = First(*restricted, L"shishi");
+      Expect(restricted->Snapshot().candidates.size() > 1, "restricted candidates");
+      Expect(restricted->Snapshot().candidates.front().annotation.empty() ||
+                 scheme == ziliu::core::PinyinScheme::kIce,
+             "readings are not shown beside restricted candidates");
+      const auto picked = restricted->Select(1);
+      Expect(!picked.commit.empty() && First(*restricted, L"shishi") == usual,
+             "a restricted choice is not learned");
+    }
+  }
+  if (failures != 0) {
+    std::cerr << failures << " Rime scheme test(s) failed for " << argv[1] << '\n';
+    return EXIT_FAILURE;
+  }
+  std::cout << "Rime scheme tests passed for " << argv[1] << '\n';
+  return EXIT_SUCCESS;
+}

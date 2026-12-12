@@ -73,11 +73,13 @@ if ($Stage) {
   Copy-Item -LiteralPath (Join-Path $root 'data\eval') -Destination $payload -Recurse
   if ($Engine -eq 'rime') {
     Copy-Item -LiteralPath (Join-Path $release 'rime.dll') -Destination $payload
-    $rime = New-Item -ItemType Directory -Path (Join-Path $payload 'data\rime')
-    # Deployment caches and repository files are not part of the data.
-    Get-ChildItem -LiteralPath (Join-Path $release 'data\rime') -Force |
-      Where-Object { $_.Name -notin '.git', '.github', 'build' } |
-      ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $rime -Recurse }
+    foreach ($scheme in Get-ChildItem -LiteralPath (Join-Path $release 'data') -Directory) {
+      $rime = New-Item -ItemType Directory -Path (Join-Path $payload "data\$($scheme.Name)")
+      # Deployment caches, repository files and tools are not part of the data.
+      Get-ChildItem -LiteralPath $scheme.FullName -Force |
+        Where-Object { $_.Name -notin '.git', '.github', 'build', 'scripts', 'custom', 'AGENTS.md' } |
+        ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $rime -Recurse }
+    }
   } else {
     Copy-Item -LiteralPath (Join-Path $release 'cassotis') -Destination $payload -Recurse
   }

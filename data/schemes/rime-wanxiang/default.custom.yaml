@@ -1,0 +1,8 @@
+# 字流只启用本方案的全拼，避免首次部署无关方案。
+# encoding: utf-8
+
+patch:
+  schema_list:
+    - schema: wanxiang
+    - schema: ziliu_private
+  menu/page_size: 9

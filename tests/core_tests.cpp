@@ -555,7 +555,7 @@ int main() {
              custom_dark_palette.candidate_text_color == 0xDDE7F0,
          "a custom palette matching the active mode should remain fully customizable");
 
-  const auto parsed_settings = ziliu::core::ParseSettings(
+  auto parsed_settings = ziliu::core::ParseSettings(
       "candidate_layout=horizontal\n"
       "candidate_count=7\n"
       "input_mode_switch_key=control\n"
@@ -610,6 +610,13 @@ int main() {
              !parsed_settings.candidate_scale_with_text &&
              !parsed_settings.custom_theme_scale_with_windows,
          "settings parser should preserve all supported choices");
+  Expect(defaults.pinyin_scheme == ziliu::core::PinyinScheme::kIce &&
+             ziliu::core::ParseSettings("pinyin_scheme=wanxiang\n").pinyin_scheme ==
+                 ziliu::core::PinyinScheme::kWanxiang &&
+             ziliu::core::ParseSettings("pinyin_scheme=other\n").pinyin_scheme ==
+                 ziliu::core::PinyinScheme::kIce,
+         "unknown pinyin schemes fall back to Rime Ice");
+  parsed_settings.pinyin_scheme = ziliu::core::PinyinScheme::kFrost;
   Expect(ziliu::core::ParseSettings(ziliu::core::SerializeSettings(parsed_settings)) ==
              parsed_settings,
          "settings should survive a deterministic serialization round trip");

@@ -1650,6 +1650,7 @@ void MainWindow::InitializeSettingsControls() {
   AutoPairToggle().IsOn(settings_.auto_pair_punctuation);
   SmartNumericPunctuationToggle().IsOn(settings_.smart_numeric_punctuation);
   UsageLogToggle().IsOn(settings_.usage_log);
+  PinyinSchemeCombo().SelectedIndex(static_cast<int>(settings_.pinyin_scheme));
   {
     std::wstring private_processes;
     for (const auto& name : settings_.private_processes) {
@@ -2859,6 +2860,8 @@ bool MainWindow::SaveFromControls() {
   settings_.auto_pair_punctuation = AutoPairToggle().IsOn();
   settings_.smart_numeric_punctuation = SmartNumericPunctuationToggle().IsOn();
   settings_.usage_log = UsageLogToggle().IsOn();
+  settings_.pinyin_scheme =
+      static_cast<ziliu::core::PinyinScheme>(std::clamp(PinyinSchemeCombo().SelectedIndex(), 0, 2));
   settings_.private_processes =
       ziliu::core::ParsePrivateProcessList(winrt::to_string(PrivateProcessesBox().Text()));
   const auto is_checked = [](Microsoft::UI::Xaml::Controls::CheckBox const& control) {

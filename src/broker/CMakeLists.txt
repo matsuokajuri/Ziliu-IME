@@ -37,6 +37,29 @@ add_custom_target(ziliu_stage_rime_data ALL
   COMMENT "Staging pinned Rime Ice data and Ziliu overlays")
 add_dependencies(ZiliuBroker ziliu_stage_rime_data)
 
+# Optional schemes (scripts/fetch-rime-schemes.ps1), each in a folder of its own.
+foreach(scheme IN ITEMS frost wanxiang)
+  set(scheme_source "${ZILIU_DEPENDENCY_ROOT}/.cache/rime-schemes/${scheme}")
+  if(EXISTS "${scheme_source}/default.yaml")
+    set(scheme_target "$<TARGET_FILE_DIR:ZiliuBroker>/data/rime-${scheme}")
+    set(scheme_model)
+    if(scheme STREQUAL "wanxiang")
+      set(scheme_model COMMAND ${CMAKE_COMMAND} -E copy_if_different
+          "${ZILIU_DEPENDENCY_ROOT}/.cache/rime-schemes/dl/wanxiang-lts-zh-hans.gram"
+          "${scheme_target}")
+    endif()
+    add_custom_target(ziliu_stage_rime_${scheme} ALL
+      COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+              "${scheme_source}" "${scheme_target}"
+      COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+              "${PROJECT_SOURCE_DIR}/data/schemes/rime-${scheme}" "${scheme_target}"
+      ${scheme_model}
+      COMMENT "Staging the Rime ${scheme} scheme"
+      VERBATIM)
+    add_dependencies(ZiliuBroker ziliu_stage_rime_${scheme})
+  endif()
+endforeach()
+
 set(ZILIU_RIME_RUNTIME_DLL
     "${ZILIU_DEPENDENCY_ROOT}/.cache/librime-runtime/dist/lib/rime.dll")
 if(EXISTS "${ZILIU_RIME_RUNTIME_DLL}")

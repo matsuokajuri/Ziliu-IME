@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -302,9 +303,46 @@ class UpdateInstaller final {
   std::jthread thread_;
 };
 #else
+// One process serves one scheme. When the setting names another one, the next
+// new session ends this Broker, which then starts its successor; the TIP
+// buffers the keys meanwhile, as it does for any Broker start.
+ziliu::core::PinyinScheme g_scheme = ziliu::core::PinyinScheme::kIce;
+ziliu::ipc::PipeServer* g_server = nullptr;
+bool g_restart = false;
+
+ziliu::core::PinyinScheme ConfiguredScheme() {
+  const auto settings = ReadSettingsForClient();
+  const auto scheme = settings.has_value() ? ziliu::core::ParseSettings(*settings).pinyin_scheme
+                                           : g_scheme;
+  return ziliu::broker::SchemeAvailable(scheme) ? scheme : ziliu::core::PinyinScheme::kIce;
+}
+
 ziliu::core::SessionHost::EngineFactory BrokerEngineFactory() {
-  ziliu::broker::WarmUpEngineRuntime();
-  return ziliu::broker::CreateEngine;
+  g_scheme = ConfiguredScheme();
+  ziliu::broker::WarmUpEngineRuntime(g_scheme);
+  return [](bool restricted) -> std::unique_ptr<ziliu::core::Engine> {
+    if (g_server != nullptr && !g_server->any_composing() && ConfiguredScheme() != g_scheme) {
+      g_restart = true;
+      g_server->Stop();
+      return nullptr;
+    }
+    return ziliu::broker::CreateEngine(restricted);
+  };
+}
+
+void StartSuccessor() {
+  std::array<wchar_t, 32768> path{};
+  const DWORD length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+  if (length == 0 || length >= path.size()) return;
+  std::wstring command = L"\"" + std::wstring(path.data(), length) + L"\"";
+  STARTUPINFOW startup{};
+  startup.cb = sizeof(startup);
+  PROCESS_INFORMATION process{};
+  if (CreateProcessW(path.data(), command.data(), nullptr, nullptr, FALSE,
+                     CREATE_NO_WINDOW | DETACHED_PROCESS, nullptr, nullptr, &startup, &process)) {
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+  }
 }
 #endif
 
@@ -329,7 +367,9 @@ int RunBroker() {
 #ifdef ZILIU_ENABLE_CASSOTIS
   constexpr char kEngineName[] = "cassotis";
 #else
-  constexpr char kEngineName[] = "rime";
+  const std::string kEngineName =
+      std::string("rime-") + ziliu::core::PinyinSchemeName(g_scheme);
+  g_server = &server;
 #endif
   // Only ordinary sessions report events (SessionHost drops restricted ones);
   // the writer encrypts and appends them off the serving thread.
@@ -344,6 +384,10 @@ int RunBroker() {
 #endif
   const int result = server.Run();
   CloseHandle(mutex);
+#ifndef ZILIU_ENABLE_CASSOTIS
+  g_server = nullptr;
+  if (g_restart) StartSuccessor();
+#endif
   return result;
 }
 

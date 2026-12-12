@@ -50,6 +50,16 @@ enum class CandidatePageMode {
   kMultiLine,
 };
 
+// The Rime pinyin scheme (docs/RIME-SCHEMES.md). Each has its own data folder,
+// user dictionary and engine name in the usage log.
+enum class PinyinScheme {
+  kIce,
+  kFrost,
+  kWanxiang,
+};
+// "ice", "frost", "wanxiang": the settings value and the suffix in the log.
+[[nodiscard]] const char* PinyinSchemeName(PinyinScheme scheme) noexcept;
+
 struct Settings {
   CandidateLayout candidate_layout = CandidateLayout::kVertical;
   std::size_t candidate_count = 5;
@@ -102,6 +112,7 @@ struct Settings {
   // encrypted on this machine; restricted fields and private programs are
   // never logged. See docs/USAGE-LOG.md.
   bool usage_log = true;
+  PinyinScheme pinyin_scheme = PinyinScheme::kIce;
 
   bool operator==(const Settings&) const = default;
 };
