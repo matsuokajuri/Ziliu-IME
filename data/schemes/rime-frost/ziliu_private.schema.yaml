@@ -35,6 +35,8 @@ engine:
 
 translator:
   enable_user_dict: false
+  # 这里不加载 Lua，没有滤镜限制纠错候选。
+  enable_correction: false
   # No Lua filter cleans the readings here.
   comment_format:
     - erase/^.*$/

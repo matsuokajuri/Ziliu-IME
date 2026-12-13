@@ -52,6 +52,18 @@ int main(int argc, char** argv) {
     Expect(First(*engine, L"shunbain") == L"顺便", "swapped letters");
     Expect(First(*engine, L"womne") == L"我们", "swapped letters, upstream commented out");
 
+    if (scheme == ziliu::core::PinyinScheme::kFrost) {
+      // Neighbouring-key correction, limited by ziliu_correction.lua.
+      Expect(First(*engine, L"wiganjin") == L"我赶紧", "a neighbouring key is corrected");
+      for (const auto* keys : {L"women", L"nihao", L"zuotian", L"meiyou", L"shunbain"}) {
+        static_cast<void>(First(*engine, keys));
+        for (const auto& candidate : engine->Snapshot().candidates) {
+          const auto& text = candidate.text;
+          Expect(text != L"气门" && text != L"不好" && text != L"嘴甜" && text != L"美腿",
+                 "readable pinyin offers no corrections");
+        }
+      }
+    }
     Expect(First(*engine, L"nihaoo") != L"<declined>" && engine->Backspace() &&
                engine->Snapshot().candidates.front().text == L"你好",
            "Backspace removes one letter");

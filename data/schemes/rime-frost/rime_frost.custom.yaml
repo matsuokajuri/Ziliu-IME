@@ -7,6 +7,14 @@ patch:
   # 沿用方案自带的小语法模型。README 可选的万象大模型没有接入：它让难句更准，但全拼
   # 夹首字母时更差（docs/RIME-SCHEMES.md）。
 
+  # 按成邻键的纠错（wiganjin→我赶紧）。librime 自己会在正常拼音里也塞纠错候选，由
+  # lua/ziliu_correction.lua 限制：读得通的输入不放，读不通时最多 limit 个。滤镜靠注释里的
+  # 拼音比对，所以放宽 spelling_hints 到长句，并排在清理注释的滤镜之前。
+  translator/enable_correction: true
+  translator/spelling_hints: 40
+  engine/filters/@before 0: lua_filter@*ziliu_correction
+  ziliu_correction/limit: 2
+
   # 音节内相邻字母打反，与 data/ziliu/rime_ice.custom.yaml 相同。
   speller/algebra/+:
     - fuzz/^((?:[zcs]h|[bpmfdtnlgkhjqxrzcsyw]))an$/$1na/
