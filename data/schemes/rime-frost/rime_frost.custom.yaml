@@ -15,6 +15,39 @@ patch:
   engine/filters/@before 0: lua_filter@*ziliu_correction
   ziliu_correction/limit: 2
 
+  # 单字母的首选固定下来，不随学习变动。方案自带这张表，但开关默认关着，而且其中的全拼条目
+  # （qu→区、zhe→着、lei→类）会压过常用字，所以这里只列单字母：固定成不学习时的首选，只有
+  # b、d、m、n、s、zh 按日志和常用程度调整。
+  # l 由 lua/ziliu_lelai.lua 看前文决定“了”“来”谁在前。
+  "switches/@8/reset": 1
+  pin_cand_filter:
+    - "q\t去"
+    - "w\t我"
+    - "e\t额"
+    - "r\t人"
+    - "t\t他"
+    - "y\t有"
+    - "sh\t是"
+    - "ch\t吃 出"
+    - "o\t哦 喔"
+    - "p\t拍"
+    - "a\t啊 阿"
+    - "s\t是 时"
+    - "d\t的 都"
+    - "f\t分"
+    - "g\t个"
+    - "h\t和"
+    - "j\t就"
+    - "k\t看 可"
+    - "z\t在"
+    - "x\t下"
+    - "c\t从"
+    - "zh\t这 中"
+    - "b\t把 吧"
+    - "n\t你"
+    - "m\t吗 没"
+  engine/filters/@after 7: lua_filter@*ziliu_lelai
+
   # 音节内相邻字母打反，与 data/ziliu/rime_ice.custom.yaml 相同。
   speller/algebra/+:
     - fuzz/^((?:[zcs]h|[bpmfdtnlgkhjqxrzcsyw]))an$/$1na/

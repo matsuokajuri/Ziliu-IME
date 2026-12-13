@@ -365,6 +365,7 @@ class RimeRuntime final {
            api_->get_commit != nullptr && api_->free_commit != nullptr &&
            api_->get_context != nullptr && api_->free_context != nullptr &&
            api_->select_schema != nullptr && api_->set_option != nullptr &&
+           api_->set_property != nullptr &&
            api_->select_candidate != nullptr && api_->candidate_list_from_index != nullptr &&
            api_->candidate_list_next != nullptr && api_->candidate_list_end != nullptr;
   }
@@ -389,6 +390,19 @@ class RimeEngine final : public core::Engine {
     ResetPaging();
     ClearTrackedInput();
     api_->clear_composition(session_id_);
+    SetLeftContext({});
+  }
+
+  // A few characters are enough for the schemes' Lua filters. They stay in this
+  // session's memory until the composition ends; SessionHost never passes any
+  // for a restricted session.
+  void SetLeftContext(std::wstring_view text) override {
+    constexpr std::size_t kCharacters = 8;
+    if (text.size() > kCharacters) text.remove_prefix(text.size() - kCharacters);
+    if (!text.empty() && text.front() >= 0xDC00 && text.front() <= 0xDFFF) text.remove_prefix(1);
+    if (text.empty() && !has_left_context_) return;
+    has_left_context_ = !text.empty();
+    api_->set_property(session_id_, "ziliu_left_context", ToUtf8(text).c_str());
   }
 
   bool ProcessLetter(wchar_t letter) override {
@@ -507,6 +521,7 @@ class RimeEngine final : public core::Engine {
       std::wstring result = automatic_commit_text_prefix_ + FromUtf8(commit.text);
       api_->free_commit(&commit);
       ClearTrackedInput();
+      SetLeftContext({});
       return core::SelectionResult{true, std::move(result)};
     }
 
@@ -526,6 +541,7 @@ class RimeEngine final : public core::Engine {
     std::wstring result = automatic_commit_text_prefix_ + FromUtf8(commit.text);
     api_->free_commit(&commit);
     ClearTrackedInput();
+    SetLeftContext({});
     return core::SelectionResult{true, std::move(result)};
   }
 
@@ -737,6 +753,7 @@ class RimeEngine final : public core::Engine {
   std::size_t candidate_page_size_ = core::ipc::kMaximumCandidatesPerPage;
   std::size_t candidate_window_page_count_ = 1;
   bool chinese_candidates_only_ = true;
+  bool has_left_context_ = false;
   std::wstring raw_keys_;
   std::wstring automatic_commit_text_prefix_;
   std::wstring automatic_commit_preedit_prefix_;

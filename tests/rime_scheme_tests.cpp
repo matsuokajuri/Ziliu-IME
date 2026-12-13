@@ -64,6 +64,38 @@ int main(int argc, char** argv) {
         }
       }
     }
+    if (scheme == ziliu::core::PinyinScheme::kFrost) {
+      // A single "l" offers the same two characters first, ordered by the text
+      // before the caret; what was learned meanwhile stays behind them.
+      const auto two = [&](std::wstring_view context) {
+        engine->Reset();
+        engine->SetLeftContext(context);
+        static_cast<void>(engine->ProcessLetter(L'l'));
+        const auto shown = engine->Snapshot().candidates;
+        return shown.size() < 2 ? std::wstring() : shown[0].text + shown[1].text;
+      };
+      for (int round = 0; round < 2; ++round) {
+        Expect(two(L"") == L"了来" && two(L"通过") == L"了来" && two(L"压力太小") == L"了来",
+               "l without a reason to change the order");
+        Expect(two(L"你过") == L"来了" && two(L"直接打出") == L"来了" && two(L"好。") == L"来了",
+               "l after text that asks for the other character");
+        engine->Reset();
+        static_cast<void>(engine->ProcessLetter(L'l'));
+        Expect(engine->Snapshot().candidates.front().text == L"了",
+               "context does not outlive its composition");
+        for (int count = 0; count < 4; ++count) {
+          static_cast<void>(First(*engine, L"lei"));
+          const auto shown = engine->Snapshot().candidates;
+          for (std::size_t index = 0; index < shown.size(); ++index) {
+            if (shown[index].text == L"累") {
+              static_cast<void>(engine->Select(index));
+              break;
+            }
+          }
+        }
+      }
+      Expect(First(*engine, L"d") == L"的", "single letters keep their first candidate");
+    }
     Expect(First(*engine, L"nihaoo") != L"<declined>" && engine->Backspace() &&
                engine->Snapshot().candidates.front().text == L"你好",
            "Backspace removes one letter");

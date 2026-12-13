@@ -8,7 +8,8 @@ librime 官方运行时：
 | rime/librime | 输入引擎 | BSD-3-Clause | `33e78140250125871856cdc5b42ddc6a5fcd3cd4` |
 | iDvel/rime-ice | 默认拼音方案与词库 | GPL-3.0 | `b681a34f788795034b3b288830f4861980bc8b0d` |
 | BYVoid/OpenCC | 简转繁词组及多义字词典 | Apache-2.0 | `556ed22496d650bd0b13b6c163be9814637970ae`（librime 的依赖锁定版本） |
-| amzxyz/rime-wanxiang | 用户学习长度参数参考 | CC BY 4.0 | `wanxiang` 分支（2026-07-23） |
+| gaboolic/rime-frost | `ziliu_lelai_data.txt` 的统计来源；可选方案 | GPL-3.0 | 1.0.6 |
+| amzxyz/rime-wanxiang | 用户学习长度参数参考；`ziliu_lelai_data.txt` 的统计来源 | CC BY 4.0 | `wanxiang` 分支（2026-07-23） |
 | Microsoft Windows App SDK | 设置界面的自包含 WinUI 运行文件 | Microsoft Software License Terms | NuGet `Microsoft.WindowsAppSDK` 2.2.0 |
 
 librime Windows MSVC x64 运行时取自官方 `1.17.0` Release，资产名
