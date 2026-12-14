@@ -365,7 +365,7 @@ class RimeRuntime final {
            api_->get_commit != nullptr && api_->free_commit != nullptr &&
            api_->get_context != nullptr && api_->free_context != nullptr &&
            api_->select_schema != nullptr && api_->set_option != nullptr &&
-           api_->set_property != nullptr &&
+           api_->set_property != nullptr && api_->get_input != nullptr &&
            api_->select_candidate != nullptr && api_->candidate_list_from_index != nullptr &&
            api_->candidate_list_next != nullptr && api_->candidate_list_end != nullptr;
   }
@@ -445,10 +445,12 @@ class RimeEngine final : public core::Engine {
     }
     const bool consumed = api_->process_key(session_id_, kRimeBackspace, 0) != False;
     if (consumed) {
-      if (raw_keys_.back() != L'\'') {
-        --pinyin_letter_count_;
-      }
-      raw_keys_.pop_back();
+      // After a partial choice Rime takes the choice back and deletes nothing, so
+      // count what it still holds instead of assuming one letter less.
+      const char* input = api_->get_input(session_id_);
+      raw_keys_ = FromUtf8(input);
+      pinyin_letter_count_ = static_cast<std::size_t>(
+          std::count_if(raw_keys_.begin(), raw_keys_.end(), [](wchar_t key) { return key != L'\''; }));
       ResetPaging();
     }
     return consumed;

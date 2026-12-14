@@ -99,6 +99,21 @@ int main(int argc, char** argv) {
     Expect(First(*engine, L"nihaoo") != L"<declined>" && engine->Backspace() &&
                engine->Snapshot().candidates.front().text == L"你好",
            "Backspace removes one letter");
+    // Backspace after choosing a character for part of the input takes the choice
+    // back first; every letter stays deletable and none is left behind.
+    static_cast<void>(First(*engine, L"xiagaojinghu"));
+    std::size_t single = 0;
+    const auto offered = engine->Snapshot().candidates;
+    while (single < offered.size() && offered[single].text.size() != 1) ++single;
+    Expect(single < offered.size() && engine->Select(single).commit.empty() &&
+               !engine->Snapshot().preedit.empty(),
+           "a partial choice keeps composing");
+    for (int presses = 0; presses < 20 && !engine->Snapshot().preedit.empty(); ++presses) {
+      Expect(engine->Backspace(), "Backspace is consumed while anything is composed");
+    }
+    Expect(engine->Snapshot().preedit.empty() && !engine->Backspace(),
+           "then the next Backspace belongs to the application");
+    Expect(First(*engine, L"nihao") == L"你好", "and typing goes on as usual");
     const auto before = engine->Snapshot().candidates.front().text;
     Expect(engine->PageDown() && engine->Snapshot().candidates.front().text != before &&
                engine->PageUp() && engine->Snapshot().candidates.front().text == before,
