@@ -1,6 +1,7 @@
 add_library(ZiliuTIP SHARED
   src/dll_main.cpp
   src/language_bar_button.cpp
+  src/mouse_state.cpp
   src/text_service.cpp
   ZiliuTIP.def)
 

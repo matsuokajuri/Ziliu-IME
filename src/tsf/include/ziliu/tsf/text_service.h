@@ -82,6 +82,7 @@ class TextService final : public ITfTextInputProcessorEx,
   void OnStartupTimer();
   static LRESULT CALLBACK StartupWindowProcedure(HWND window, UINT message,
                                                  WPARAM wparam, LPARAM lparam);
+  [[nodiscard]] WPARAM ComposingKey(WPARAM wparam) const;
   [[nodiscard]] bool ShouldHandleKey(WPARAM wparam) const;
   [[nodiscard]] bool IsInputModeSwitchKey(WPARAM wparam) const;
   HRESULT ToggleInputMode(ITfContext* context, BOOL* eaten, bool commit_pending_input);

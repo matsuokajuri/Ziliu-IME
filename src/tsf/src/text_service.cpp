@@ -4,6 +4,7 @@
 #include "input_privacy.h"
 #include "left_context.h"
 #include "startup_key_queue.h"
+#include "switch_key.h"
 
 #include "ziliu/core/ipc_protocol.h"
 #include "ziliu/core/settings.h"
@@ -75,8 +76,7 @@ struct TextServiceState {
   bool broker_started = false;
   bool settings_file_known = false;
   bool chinese_mode = true;
-  bool switch_key_down = false;
-  bool switch_key_used = false;
+  detail::SwitchKeyTap switch_key;
   bool opening_quote = true;
   bool publishing_input_mode = false;
   bool startup_timer_active = false;
@@ -1258,12 +1258,8 @@ void TextService::SynchronizeInputMode() {
     return;
   }
   CancelStartupReplay(false);
+  ResetCompositionState();  // The engine must forget the pending pinyin as well.
   state_->chinese_mode = chinese_mode;
-  state_->snapshot = {};
-  state_->pending_response = {};
-  state_->candidate_page_offset = 0;
-  state_->pending_caret_back = 0;
-  state_->candidate_window.Hide();
   if (state_->language_bar_button != nullptr) {
     state_->language_bar_button->SetChineseMode(chinese_mode);
   }
@@ -1317,8 +1313,7 @@ void TextService::ResetRuntimeState() {
   state_->pending_response = {};
   state_->candidate_page_offset = 0;
   state_->pending_caret_back = 0;
-  state_->switch_key_down = false;
-  state_->switch_key_used = false;
+  state_->switch_key.Clear();
   state_->candidate_window.Hide();
   state_->broker_started = false;
 }
@@ -1326,6 +1321,7 @@ void TextService::ResetRuntimeState() {
 void TextService::AbandonSession(ITfContext* context) {
   static_cast<void>(context);
   CancelStartupReplay(false);
+  state_->switch_key.Clear();
   state_->commit_trail.Clear();
   if (state_->session_id != 0) {
     const core::ipc::Request close_request{state_->request_id++, state_->session_id,
@@ -1364,8 +1360,6 @@ bool TextService::AllowKeyInContext(ITfContext* context, const TfEditCookie* coo
             state_->key_privacy, privacy,
             state_->key_context != nullptr && state_->key_context.Get() != context)) {
       ClearCommittedPairCaret();
-      state_->switch_key_down = false;
-      state_->switch_key_used = false;
       AbandonSession(context);
     }
     state_->key_context = context;
@@ -1375,16 +1369,23 @@ bool TextService::AllowKeyInContext(ITfContext* context, const TfEditCookie* coo
   // Drop old preedit without committing it. No new key or sensitive field text
   // is included in the close-session request, and the next safe field starts fresh.
   ClearCommittedPairCaret();
-  state_->switch_key_down = false;
-  state_->switch_key_used = false;
   AbandonSession(context);
   return false;
+}
+
+// While composing, the numeric keypad means the same as the digit row.
+WPARAM TextService::ComposingKey(WPARAM wparam) const {
+  const bool composing = !state_->snapshot.preedit.empty() || !state_->startup_keys.empty();
+  return composing && wparam >= VK_NUMPAD0 && wparam <= VK_NUMPAD9
+             ? wparam - VK_NUMPAD0 + L'0'
+             : wparam;
 }
 
 bool TextService::ShouldHandleKey(WPARAM wparam) const {
   if (IsInputModeSwitchKey(wparam)) {
     return true;
   }
+  wparam = ComposingKey(wparam);
   if (!state_->chinese_mode || HasAltModifier() || HasControlModifier()) {
     return false;
   }
@@ -1395,25 +1396,17 @@ bool TextService::ShouldHandleKey(WPARAM wparam) const {
   if (wparam == VK_BACK || wparam == VK_ESCAPE) {
     return !state_->snapshot.preedit.empty() || !state_->startup_keys.empty();
   }
-  if (wparam == VK_SPACE) {
-    return !state_->snapshot.candidates.empty() || !state_->startup_keys.empty();
-  }
-  if (wparam == VK_RETURN) {
+  if (wparam == VK_SPACE || wparam == VK_RETURN) {
     return !state_->snapshot.preedit.empty() || !state_->startup_keys.empty();
   }
   const bool shifted = HasShiftModifier() ||
                        (state_->settings.input_mode_switch_key ==
                             core::InputModeSwitchKey::kShift &&
-                        state_->switch_key_down);
-  if (!shifted && !state_->startup_keys.empty() && wparam >= L'1' && wparam <= L'9') {
-    return true;
-  }
-  if (!shifted && wparam >= L'1' && wparam <= L'9') {
-    const auto slice = core::MakeCandidatePageSlice(
-        state_->snapshot.candidates.size(), state_->settings.candidate_count,
-        state_->candidate_page_offset);
-    const auto index = static_cast<std::size_t>(wparam - L'1');
-    return index < slice.count;
+                        state_->switch_key.down());
+  if (!shifted && wparam >= L'0' && wparam <= L'9') {
+    // Even one that names no candidate: it must not land in front of the text
+    // that is still being composed.
+    return !state_->snapshot.preedit.empty() || !state_->startup_keys.empty();
   }
   if (!shifted && (!state_->snapshot.preedit.empty() || startup_composition) &&
       (IsPageKey(wparam, state_->settings.page_key_set, false) ||
@@ -1494,8 +1487,8 @@ STDMETHODIMP TextService::OnTestKeyDown(ITfContext* context, WPARAM wparam, LPAR
   RefreshSettings(false);
   // Never move the caret after another key has begun a new edit.
   ClearCommittedPairCaret();
-  if (state_->switch_key_down && !IsInputModeSwitchKey(wparam)) {
-    state_->switch_key_used = true;
+  if (!IsInputModeSwitchKey(wparam)) {
+    state_->switch_key.OtherKey();
   }
   if (!ShouldHandleKey(wparam)) {
     ObserveApplicationKey(context, nullptr, wparam, lparam);
@@ -1529,8 +1522,6 @@ HRESULT TextService::RequestKeyEdit(ITfContext* context, WPARAM key, bool key_up
     *eaten = edit->eaten();
   } else {
     ClearCommittedPairCaret();
-    state_->switch_key_down = false;
-    state_->switch_key_used = false;
     AbandonSession(context);
   }
   edit->Release();
@@ -1544,14 +1535,15 @@ HRESULT TextService::HandleKeyDown(TfEditCookie cookie, ITfContext* context,
     return S_OK;
   }
   if (IsInputModeSwitchKey(wparam)) {
-    state_->switch_key_down = true;
-    state_->switch_key_used = false;
+    constexpr LPARAM kPreviouslyDown = LPARAM{1} << 30;
+    static_cast<void>(detail::MouseUsedSinceLastCall());
+    state_->switch_key.Press(static_cast<std::uint32_t>(GetMessageTime()),
+                             (state_->key_down_data & kPreviouslyDown) != 0);
     *eaten = TRUE;
     return S_OK;
   }
-  if (state_->switch_key_down) {
-    state_->switch_key_used = true;
-  }
+  state_->switch_key.OtherKey();
+  wparam = ComposingKey(wparam);
   if (!ShouldHandleKey(wparam)) {
     ObserveApplicationKey(context, &cookie, wparam, state_->key_down_data);
     return S_OK;
@@ -1559,7 +1551,7 @@ HRESULT TextService::HandleKeyDown(TfEditCookie cookie, ITfContext* context,
   const bool shifted = HasShiftModifier() ||
                        (state_->settings.input_mode_switch_key ==
                             core::InputModeSwitchKey::kShift &&
-                        state_->switch_key_down);
+                        state_->switch_key.down());
   if (wparam == VK_ESCAPE && !state_->startup_keys.empty()) {
     CancelStartupReplay(false);
     *eaten = TRUE;
@@ -1614,7 +1606,18 @@ bool TextService::SyncLeftContext(TfEditCookie cookie, ITfContext* context, WPAR
 
 HRESULT TextService::ProcessKeyDown(ITfContext* context, WPARAM wparam, bool shifted,
                                     BOOL* eaten) {
-  if (!shifted && !state_->snapshot.preedit.empty()) {
+  const bool composing = !state_->snapshot.preedit.empty();
+  const bool has_candidates = !state_->snapshot.candidates.empty();
+  if (!shifted && composing && wparam >= L'0' && wparam <= L'9') {
+    const auto slice = core::MakeCandidatePageSlice(
+        state_->snapshot.candidates.size(), state_->settings.candidate_count,
+        state_->candidate_page_offset);
+    if (wparam == L'0' || static_cast<std::size_t>(wparam - L'1') >= slice.count) {
+      *eaten = TRUE;
+      return S_OK;
+    }
+  }
+  if (!shifted && composing && has_candidates) {
     if (IsPageKey(wparam, state_->settings.page_key_set, false)) {
       return HandleCandidatePage(context, false, eaten);
     }
@@ -1627,6 +1630,20 @@ HRESULT TextService::ProcessKeyDown(ITfContext* context, WPARAM wparam, bool shi
   }
   if (wparam == VK_RETURN && !state_->snapshot.preedit.empty()) {
     return CommitPendingInput(context, eaten);
+  }
+  if (composing && !has_candidates &&
+      (wparam == VK_SPACE ||
+       !Punctuation(wparam, shifted, state_->settings.punctuation_style, nullptr).empty())) {
+    // Nothing to choose from: the letters themselves are the text, except at the
+    // length limit, where the candidates are merely withheld until a Backspace.
+    if (state_->snapshot.plain_text().size() >= core::kMaximumPinyinLetters) {
+      *eaten = TRUE;
+      return S_OK;
+    }
+    const HRESULT commit_result = CommitPendingInput(context, eaten);
+    if (wparam == VK_SPACE || FAILED(commit_result)) {
+      return commit_result;
+    }
   }
   const std::wstring paired_punctuation =
       state_->settings.auto_pair_punctuation
@@ -2089,6 +2106,11 @@ HRESULT TextService::ApplyCompositionEdit(TfEditCookie edit_cookie, ITfContext* 
       }
       static_cast<void>(view->GetWnd(&state_->candidate_owner));
     }
+    if (commit.empty()) {
+      // Pinyin is only shown in the candidate window. A selection stays as it is
+      // until the commit replaces it.
+      return S_OK;
+    }
     const HRESULT collapse_result = detail::CollapseInsertedRange(range.Get(), edit_cookie, caret_back);
     if (FAILED(collapse_result)) {
       return collapse_result;
@@ -2215,14 +2237,14 @@ STDMETHODIMP TextService::OnTestKeyUp(ITfContext* context, WPARAM wparam, LPARAM
     return E_INVALIDARG;
   }
   *eaten = FALSE;
-  if (!(IsInputModeSwitchKey(wparam) && state_->switch_key_down) &&
+  if (!(IsInputModeSwitchKey(wparam) && state_->switch_key.down()) &&
       state_->committed_pair_range == nullptr) {
     return S_OK;
   }
   if (!AllowKeyInContext(context)) {
     return S_OK;
   }
-  *eaten = (IsInputModeSwitchKey(wparam) && state_->switch_key_down) ||
+  *eaten = (IsInputModeSwitchKey(wparam) && state_->switch_key.down()) ||
                    state_->committed_pair_range != nullptr ? TRUE : FALSE;
   return S_OK;
 }
@@ -2234,7 +2256,7 @@ STDMETHODIMP TextService::OnKeyUp(ITfContext* context, WPARAM wparam, LPARAM lpa
     return E_INVALIDARG;
   }
   *eaten = FALSE;
-  if (!(IsInputModeSwitchKey(wparam) && state_->switch_key_down) &&
+  if (!(IsInputModeSwitchKey(wparam) && state_->switch_key.down()) &&
       state_->committed_pair_range == nullptr) {
     return S_OK;
   }
@@ -2247,13 +2269,9 @@ HRESULT TextService::HandleKeyUp(TfEditCookie cookie, ITfContext* context,
     return S_OK;
   }
   FinishCommittedPairCaret(context);
-  if (!IsInputModeSwitchKey(wparam) || !state_->switch_key_down) {
-    return S_OK;
-  }
-  const bool should_toggle = !state_->switch_key_used;
-  state_->switch_key_down = false;
-  state_->switch_key_used = false;
-  if (!should_toggle) {
+  if (!IsInputModeSwitchKey(wparam) ||
+      !state_->switch_key.Release(static_cast<std::uint32_t>(GetMessageTime()),
+                                  detail::MouseUsedSinceLastCall())) {
     return S_OK;
   }
   return ToggleInputMode(context, eaten, true);

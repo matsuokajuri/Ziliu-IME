@@ -13,6 +13,10 @@ add_executable(ziliu_tsf_commit_caret_tests tsf_commit_caret_tests.cpp)
 ziliu_configure_target(ziliu_tsf_commit_caret_tests)
 add_test(NAME ziliu_tsf_commit_caret_tests COMMAND ziliu_tsf_commit_caret_tests)
 
+add_executable(ziliu_tsf_switch_key_tests tsf_switch_key_tests.cpp)
+ziliu_configure_target(ziliu_tsf_switch_key_tests)
+add_test(NAME ziliu_tsf_switch_key_tests COMMAND ziliu_tsf_switch_key_tests)
+
 add_executable(ziliu_tsf_input_privacy_tests tsf_input_privacy_tests.cpp)
 target_link_libraries(ziliu_tsf_input_privacy_tests PRIVATE ole32 oleaut32 uuid)
 ziliu_configure_target(ziliu_tsf_input_privacy_tests)

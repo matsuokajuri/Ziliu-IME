@@ -3,6 +3,7 @@
 // SessionHost (PipeClient is defined below), so the test needs no registration,
 // starts no process and never touches the user's settings, log or Broker.
 #include "../src/tsf/src/commit_trail.h"
+#include "../src/tsf/src/switch_key.h"
 
 #include "ziliu/core/session_host.h"
 #include "ziliu/core/settings.h"
@@ -26,6 +27,7 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -41,6 +43,8 @@ void Expect(bool condition, const std::string& message) {
     ++failures;
   }
 }
+
+bool g_no_candidates = false;
 
 class FakeEngine final : public core::Engine {
  public:
@@ -59,13 +63,14 @@ class FakeEngine final : public core::Engine {
   void SetTraditional(bool) override {}
   void SetChineseCandidatesOnly(bool) override {}
   core::SelectionResult Select(std::size_t index) override {
-    if (keys_.empty() || index > 2) return {};
+    if (keys_.empty() || index > 2 || g_no_candidates) return {};
     keys_.clear();
     const std::wstring words[] = {L"又想", L"邮箱", L"油箱"};
     return {true, words[index]};
   }
   [[nodiscard]] core::CompositionSnapshot Snapshot() const override {
     if (keys_.empty()) return {};
+    if (g_no_candidates) return {keys_, {}, 0};
     return {keys_, {{L"又想", L"", 0}, {L"邮箱", L"", 0}, {L"油箱", L"", 0}}, 0};
   }
 
@@ -412,6 +417,7 @@ class ThreadManager final : public ITfThreadMgr, public ITfKeystrokeMgr {
 };
 
 ziliu::tsf::TextService* g_service = nullptr;
+bool g_mouse_clicked = false;
 
 // Gives each key its own message time, as a real message loop does.
 void NextMessage() {
@@ -424,6 +430,9 @@ void NextMessage() {
       if (message.message != WM_APP) DispatchMessageW(&message);
     }
   } while (GetMessageTime() == before);
+  // Someone may be typing on this computer: their Shift is not the test's.
+  BYTE released[256]{};
+  SetKeyboardState(released);
 }
 
 // Returns whether the input method ate the key; otherwise the field edits itself.
@@ -448,6 +457,11 @@ bool Press(Field& field, WPARAM key, int tests = 1) {
       store.Replace(store.start - 1, store.start, L"");
     } else if (key == VK_LEFT && store.start > 0) {
       store.Select(store.start - 1, store.start - 1);
+    } else if (key == VK_SPACE) {
+      store.Replace(store.start, store.end, L" ");
+    } else if (key >= VK_NUMPAD0 && key <= VK_NUMPAD9) {
+      store.Replace(store.start, store.end,
+                    std::wstring(1, static_cast<wchar_t>(key - VK_NUMPAD0 + L'0')));
     } else if (key >= L'0' && key <= L'9') {
       store.Replace(store.start, store.end, std::wstring(1, static_cast<wchar_t>(key)));
     }
@@ -609,6 +623,105 @@ void TestDeliveringHost(Field& field) {
   g_always_deliver = false;
 }
 
+// Presses the Chinese/English switch key; `held_ms` passes before its release.
+void ShiftDown(Field& field) {
+  NextMessage();
+  BOOL eaten = FALSE;
+  static_cast<void>(g_service->OnTestKeyDown(field.context.Get(), VK_SHIFT, 1, &eaten));
+  static_cast<void>(g_service->OnKeyDown(field.context.Get(), VK_SHIFT, 1, &eaten));
+}
+void ShiftUp(Field& field, DWORD held_ms = 0) {
+  if (held_ms != 0) Sleep(held_ms);
+  NextMessage();
+  BOOL eaten = FALSE;
+  static_cast<void>(g_service->OnTestKeyUp(field.context.Get(), VK_SHIFT, 1, &eaten));
+  if (eaten != FALSE) {
+    static_cast<void>(g_service->OnKeyUp(field.context.Get(), VK_SHIFT, 1, &eaten));
+  }
+}
+
+void TestTyping(Field& field, ITfThreadMgr* manager, TfClientId client) {
+  NewBroker();
+  field.Focus();
+  auto& store = *field.store.Get();
+  const auto clear = [&] { store.Replace(0, static_cast<LONG>(store.text.size()), L""); };
+
+  // Pinyin typed over a selection replaces it on commit, not before.
+  store.Replace(0, 0, L"旧词尾巴");
+  store.Select(0, 2);
+  Type(field, "youxiang");
+  Expect(store.start == 0 && store.end == 2, "typing pinyin leaves the selection alone");
+  Press(field, VK_SPACE);
+  Expect(store.text == L"又想尾巴", "the commit replaces the selected text");
+  clear();
+
+  // Digits that name no candidate stay out of the document.
+  Type(field, "ni");
+  Expect(Press(field, L'8') && Press(field, L'0') && Press(field, VK_NUMPAD9) && store.text.empty(),
+         "digits without a candidate do not leak while composing");
+  Expect(Press(field, VK_NUMPAD2) && store.text == L"邮箱", "the numeric keypad selects too");
+  Expect(!Press(field, VK_NUMPAD5) && store.text == L"邮箱5", "and types digits otherwise");
+  clear();
+
+  // Pinyin without any candidate is committed as typed.
+  g_no_candidates = true;
+  Type(field, "vlog");
+  Expect(Press(field, VK_SPACE) && store.text == L"vlog", "Space commits letters without candidates");
+  Expect(!Press(field, VK_SPACE) && store.text == L"vlog ", "nothing is left composing");
+  clear();
+  Type(field, "vlog");
+  Expect(Press(field, VK_OEM_PERIOD) && store.text == L"vlog。",
+         "punctuation commits letters without candidates first");
+  clear();
+  g_no_candidates = false;
+
+  // The switch key: a tap toggles, a long hold does not, and a release that went
+  // to another window is forgotten.
+  ShiftDown(field);
+  ShiftUp(field, 700);
+  Expect(Press(field, L'N'), "holding the switch key does not change the mode");
+  Press(field, VK_ESCAPE);
+  ShiftDown(field);
+  g_mouse_clicked = true;  // Shift+click extends a selection.
+  ShiftUp(field);
+  Expect(Press(field, L'N'), "a click with the switch key held does not change the mode");
+  Press(field, VK_ESCAPE);
+  ShiftDown(field);
+  ShiftUp(field);
+  Expect(!Press(field, L'N'), "a tap switches to English");
+  ShiftDown(field);
+  ShiftUp(field);
+  Expect(Press(field, L'N'), "and back");
+  Press(field, VK_ESCAPE);
+  ShiftDown(field);
+  LeaveField();
+  Press(field, VK_OEM_COMMA);
+  Expect(store.text == L"，", "a switch key released elsewhere does not stay down");
+  Type(field, "you");
+  Expect(Press(field, L'2') && store.text == L"，邮箱", "digits select candidates again");
+  clear();
+
+  // Another program turns the keyboard off and on while pinyin is pending.
+  ComPtr<ITfCompartmentMgr> compartments;
+  ComPtr<ITfCompartment> open;
+  Field::Check(manager->QueryInterface(IID_PPV_ARGS(compartments.GetAddressOf())), "compartments");
+  Field::Check(compartments->GetCompartment(GUID_COMPARTMENT_KEYBOARD_OPENCLOSE,
+                                            open.GetAddressOf()),
+               "open/close compartment");
+  Type(field, "shang");
+  VARIANT value{};
+  value.vt = VT_I4;
+  value.lVal = 0;
+  Field::Check(open->SetValue(client, &value), "close keyboard");
+  value.lVal = 1;
+  Field::Check(open->SetValue(client, &value), "open keyboard");
+  Type(field, "ni");
+  Press(field, VK_RETURN);
+  Expect(store.text == L"ni", "pinyin from before the switch is gone");
+  clear();
+  LeaveField();
+}
+
 void TestUnreadableField(Field& field) {
   NewBroker();
   field.Focus();
@@ -713,6 +826,7 @@ void AddModuleReference() noexcept {}
 void ReleaseModuleReference() noexcept {}
 long ModuleReferenceCount() noexcept { return 0; }
 HINSTANCE ModuleInstance() noexcept { return GetModuleHandleW(nullptr); }
+bool detail::MouseUsedSinceLastCall() { return std::exchange(g_mouse_clicked, false); }
 }  // namespace ziliu::tsf
 
 namespace ziliu::ipc {
@@ -788,9 +902,11 @@ int main(int argc, char** argv) {
       Field password(manager.Get(), client, window);
       Field refusing(manager.Get(), client, window);
       Field switched(manager.Get(), client, window);
+      Field typing(manager.Get(), client, window);
       TestReadableField(readable);
       TestDeliveringHost(delivering);
       TestUnreadableField(unreadable);
+      TestTyping(typing, manager.Get(), client);
       TestPrivacy(private_field, password, refusing);
       TestSwitches(switched, root / "Ziliu" / "settings.ini");
     }
