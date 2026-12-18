@@ -223,7 +223,7 @@ const SchemeInfo& Info(core::PinyinScheme scheme) {
   static const SchemeInfo frost{L"rime-frost", L"Rime-frost", "rime_frost",
                                 L"rime_frost.custom.yaml", {}, "traditionalization"};
   static const SchemeInfo wanxiang{L"rime-wanxiang", L"Rime-wanxiang", "wanxiang",
-                                   L"wanxiang.custom.yaml", {}, "s2t"};
+                                   L"wanxiang.custom.yaml", {}, "s2tw"};
   switch (scheme) {
     case core::PinyinScheme::kFrost: return frost;
     case core::PinyinScheme::kWanxiang: return wanxiang;

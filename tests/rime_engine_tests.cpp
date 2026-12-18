@@ -244,7 +244,7 @@ int main(int argument_count, char* arguments[]) {
            ConversionCase{L"ganbu", L"干部", L"幹部", L"乾部"},
            ConversionCase{L"huanghou", L"皇后", L"皇后", L"皇後"},
            ConversionCase{L"houmian", L"后面", L"後面", L"后面"},
-           ConversionCase{L"miantiao", L"面条", L"麪條", L"面條"},
+           ConversionCase{L"miantiao", L"面条", L"麵條", L"面條"},
            ConversionCase{L"miankong", L"面孔", L"面孔", L"麵孔"}}) {
     for (const wchar_t letter : test.spelling) {
       Expect(engine->ProcessLetter(letter), "Rime should consume conversion input");

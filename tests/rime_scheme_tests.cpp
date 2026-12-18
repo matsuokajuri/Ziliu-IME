@@ -5,10 +5,12 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <string>
+#include <utility>
 
 namespace {
 
@@ -120,14 +122,49 @@ int main(int argc, char** argv) {
            "paging");
     engine->SetTraditional(true);
     Expect(First(*engine, L"women") == L"我們", "traditional output on");
+    // Taiwan standard forms, not OpenCC's older ones, and still chosen by word.
+    const struct {
+      const wchar_t* keys;
+      const wchar_t* text;
+    } forms[] = {{L"yinwei", L"因為"},   {L"jiali", L"家裡"},   {L"mianbao", L"麵包"},
+                 {L"weisheng", L"衛生"}, {L"xianlu", L"線路"},  {L"qunzhong", L"群眾"},
+                 {L"toufa", L"頭髮"},    {L"faxian", L"發現"}, {L"chifan", L"吃飯"}};
+    for (const auto& form : forms) {
+      static_cast<void>(First(*engine, form.keys));
+      const auto shown = engine->Snapshot().candidates;
+      Expect(std::ranges::any_of(shown, [&](const auto& c) { return c.text == form.text; }),
+             "Taiwan standard forms are offered");
+      for (const auto& candidate : shown) {
+        Expect(candidate.text.find_first_of(L"爲裏衞麪羣衆喫") == std::wstring::npos,
+               "the older forms are not");
+      }
+    }
+    if (scheme == ziliu::core::PinyinScheme::kFrost) {
+      for (const auto& [context, first] :
+           {std::pair{L"你過", L"來"}, std::pair{L"通過", L"了"}, std::pair{L"說出", L"來"}}) {
+        engine->Reset();
+        engine->SetLeftContext(context);
+        static_cast<void>(engine->ProcessLetter(L'l'));
+        Expect(engine->Snapshot().candidates.front().text == first,
+               "traditional text before the caret orders l as well");
+      }
+      engine->Reset();
+    }
     engine->SetTraditional(false);
     Expect(First(*engine, L"women") == L"我们", "traditional output off");
+    Expect(First(*engine, L"yinwei") == L"因为", "simplified output is unchanged");
     Expect(First(*engine, L"nihao") == L"你好" && engine->Select(0).commit == L"你好", "commit");
   }
   {
     const auto restricted = ziliu::broker::CreateEngine(true);
     Expect(restricted != nullptr, "restricted session");
     if (restricted != nullptr) {
+      restricted->SetTraditional(true);
+      static_cast<void>(First(*restricted, L"yinwei"));
+      const auto converted = restricted->Snapshot().candidates;
+      Expect(std::ranges::any_of(converted, [](const auto& c) { return c.text == L"因為"; }),
+             "a restricted session uses the same forms");
+      restricted->SetTraditional(false);
       const auto usual = First(*restricted, L"shishi");
       Expect(restricted->Snapshot().candidates.size() > 1, "restricted candidates");
       Expect(restricted->Snapshot().candidates.front().annotation.empty() ||

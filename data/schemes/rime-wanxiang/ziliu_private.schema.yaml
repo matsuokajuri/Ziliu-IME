@@ -30,7 +30,7 @@ engine:
     - punct_translator
     - script_translator
   filters:
-    - simplifier@s2t
+    - simplifier@s2tw
     - uniquifier
 
 translator:

@@ -4,6 +4,9 @@
 patch:
   menu/page_size: 9
 
+  # 繁体输出用台湾正体字形（為、裡、麵），不是 OpenCC 的传统字形（爲、裏、麪）；只换字形，不换用词。
+  traditionalize/opencc_config: s2tw.json
+
   # 沿用方案自带的小语法模型。README 可选的万象大模型没有接入：它让难句更准，但全拼
   # 夹首字母时更差（docs/RIME-SCHEMES.md）。
 
