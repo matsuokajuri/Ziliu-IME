@@ -3,7 +3,7 @@
 -- 谁在第一位看光标前最多四个字（字流写进会话属性 ziliu_left_context，不落盘）：在表里找
 -- 能对上的最长结尾，“通过”→了，“你过”→来；句读之后不会是“了”，先出“来”；拿不准一律
 -- “了”在前。判断错了，要的字也总在第二位。
--- 表由 scripts/build-lelai-table.py 生成。
+-- 表由 scripts/build-lelai-table.py 生成，是简体的；前文先转成简体再查，“你過”也能对上。
 
 local M = {}
 
@@ -24,6 +24,16 @@ local function load_table()
     end
     file:close()
     return answers
+end
+
+local function simplified(text)
+    if M.converter == nil then
+        local loaded, converter = pcall(function() return Opencc("tw2s.json") end)
+        M.converter = loaded and converter or false
+    end
+    if not M.converter then return text end
+    local converted, result = pcall(function() return M.converter:convert(text) end)
+    return converted and result or text
 end
 
 local function first_choice(answers, context)
@@ -60,7 +70,7 @@ function M.func(input, env)
             others[#others + 1] = control
         end
     end
-    local first = first_choice(M.answers, context:get_property("ziliu_left_context") or "")
+    local first = first_choice(M.answers, simplified(context:get_property("ziliu_left_context") or ""))
     for _, text in ipairs({ first, first == "了" and "来" or "了" }) do
         if found[text] then yield(found[text]) end
     end
