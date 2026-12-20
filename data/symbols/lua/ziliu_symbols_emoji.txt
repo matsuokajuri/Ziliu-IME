@@ -1,0 +1,467 @@
+# 取自白霜拼音 1.0.6 的 opencc/emoji.txt、others.txt（GPL-3.0，源自雾凇拼音）：词库里没有、或打全拼时排不进
+# 前四位的词，以及单字（每个读音最多两个，不含最常用的 120 个字）。格式同 ziliu_symbols_data.txt，排在它后面。
+xiao de da gun er	笑得打滚儿	🤣
+dao lian	倒脸	🙃
+qian yan	钱眼	🤑
+wu shang zui ba	捂上嘴巴	🤭 🙊
+tou tou qiao	偷偷瞧	🫣
+shen si de lian	深思的脸	🤔
+chan dou de lian	颤抖的脸	🫨
+pai dui lian	派对脸	🥳
+dai dan pian yan jing de lian	戴单片眼镜的脸	🧐
+de yi mao	得意猫	😼
+de yi mao lian	得意猫脸	😼
+xin zhong jian le	心中箭了	💘
+xi you duan dai de xin	系有缎带的心	💝
+shi yi si dai de xin	饰以丝带的心	💝
+shan liang de xin	闪亮的心	💖
+bo dong de xin	搏动的心	💗
+xin xing	心形	💟 ♥️
+xin xing zhuang shi	心形装饰	💟
+xin tan hao	心叹号	❣️
+cheng xin	橙心	🧡
+ju xin	橘心	🧡
+ju se xin	橘色心	🧡
+dan lan xin	淡蓝心	🩵
+zong xin	棕心	🤎
+wei qi	尾气	💨
+chao zuo de dui hua qi pao	朝左的对话气泡	🗨
+ji zhang	击掌	✋
+xiang you de shou	向右的手	🫱
+xiang you shen de shou	向右伸的手	🫱
+xiang zuo de shou	向左的手	🫲
+xiang zuo shen de shou	向左伸的手	🫲
+xiang zuo tui shou	向左推手	🫷
+shou zhi nie he	手指捏和	🤌
+ying lo	赢咯	✌️
+bi xin shou shi	比心手势	🫰 🫶
+fan shou shi zhi xiang zuo zhi	反手食指向左指	👈
+xiang zuo zhi	向左指	👈
+fan shou shi zhi xiang you zhi	反手食指向右指	👉
+xiang you zhi	向右指	👉
+wang you zhi	往右指	👉
+fan shou shi zhi xiang shang zhi	反手食指向上指	👆
+fan shou shi zhi xiang xia zhi	反手食指向下指	👇
+ju zhong zhi	举中指	🖕
+shi zhi	食指	☝️
+shi zhi zhi xiang guan cha zhe	食指指向观察者	🫵
+zhi xiang guan cha zhe de shi zhi	指向观察者的食指	🫵
+zhi wo	指我	🫵
+zhi ren	指人	🫵
+zuo xiang quan	左向拳	🤛
+chao zuo de quan tou	朝左的拳头	🤛
+you xiang quan	右向拳	🤜
+zuo cheng xin xing de shuang shou	做成心形的双手	🫶
+yi zhi	义肢	🦾 🦿
+yi ti	义体	🦾 🦿
+ya ya	牙牙	🦷
+chang hu zi de nv ren	长胡子的女人	🧔‍♀️
+hong fa nan	红发男	👨‍🦰 👨‍🦱
+nan ji gong	男技工	👨‍🔧
+nan dian gong	男电工	👨‍🔧
+nan ma chu	男码畜	👨‍💻
+nv ma chu	女码畜	👩‍💻
+nan wei bing	男卫兵	💂‍♂️
+nan wei shi	男卫士	💂‍♂️
+zhong guo mao	中国帽	👲
+nan xin niang	男新娘	👰‍♂️
+bu ru de nv ren	哺乳的女人	👩‍🍼
+mei nan yu	美男鱼	🧜‍♂️
+nan deng shen	男灯神	🧞‍♂️
+nan jiang shi	男僵尸	🧟‍♂️
+zhu mang zhang de ren	拄盲杖的人	👨‍🦯 👩‍🦯
+zuo shou dong lun yi de ren	坐手动轮椅的人	👨‍🦽 👩‍🦽
+zuo shou dong lun yi de nan ren	坐手动轮椅的男人	👨‍🦽
+zuo shou dong lun yi de nv ren	坐手动轮椅的女人	👩‍🦽
+fu zai di mian shang de xi zhuang nan	浮在地面上的西装男	🕴
+zheng fang	蒸房	🧖‍♂️ 🧖‍♀️
+zheng fang li de ren	蒸房里的人	🧖‍♂️ 🧖‍♀️
+zheng fang li de nan ren	蒸房里的男人	🧖‍♂️
+zheng fang li de nv ren	蒸房里的女人	🧖‍♀️
+ji jian	击剑	🤺
+qi che	骑车	🚴‍♂️ 🚴‍♀️
+yu jia nan	瑜伽男	🧘‍♂️
+yu jia nv	瑜伽女	🧘‍♀️
+xing xing	猩猩	🦍 🦧
+lang lian	狼脸	🐺
+hu li tou	狐狸偷	🦊
+shi lian	狮脸	🦁
+shi zi lian	狮子脸	🦁
+hu lian	虎脸	🐯
+tuo lu lian	驼鹿脸	🫎
+zhu bi	猪鼻	🐽
+yang yang	羊羊	🐑
+qi lin lu	麒麟鹿	🦒
+shu lian	鼠脸	🐭
+lao shu lian	老鼠脸	🐭
+tu lian	兔脸	🐰
+tu zi lian	兔子脸	🐰
+tu tou	兔头	🐰
+he li	河狸	🦫
+gong ji	公鸡	🐓
+yu yi	羽翼	🪽
+pen shui de jing	喷水的鲸	🐳
+xiao yu	小鱼	🐟
+feng wei die	凤尾蝶	🦋
+xie zi	蝎子	🦂
+hua jie	花结	🏵
+zhu ri hua	逐日花	🌻
+feng shu ye	枫树叶	🍁
+you dan de niao chao	有蛋的鸟巢	🪺
+you dan de chao	有蛋的巢	🪺
+li zi	梨子	🍐
+huang lan	黄榄	🫒
+yang suan	洋蒜	🧅
+zhi shi	芝士	🧀
+pi ta san ming zhi	皮塔三明治	🥙
+fa la fei	法拉费	🧆
+you zha ying zui dou bing	油炸鹰嘴豆饼	🧆
+zha dou wan zi	炸豆丸子	🧆
+qi si huo guo	起司火锅	🫕
+fang zhe shao de wan	放着勺的碗	🥣
+huang ru you	黄乳油	🧈
+mao re qi de wan	冒热气的碗	🍜
+kao gan shu	烤甘薯	🍠
+pan rao shi zha yu bing	盘绕是炸鱼饼	🍥
+yu ban	鱼板	🍥
+feng shou bing	丰收饼	🥮
+tuan yuan bing	团圆饼	🥮
+wai mai tong	外卖桶	🥡
+you yu	鱿鱼	🦑
+hao li	蚝蛎	🦪
+you zha mian quan	油炸面圈	🍩
+dan nai gao	蛋奶糕	🍮
+yi hu	一壶	🫖
+chi zi	匙子	🥄
+ou fei di qiu yi	欧非地球仪	🌍
+ya ao di qiu yi	亚澳地球仪	🌏
+ao ya di qiu yi	澳亚地球仪	🌏
+sha tan san	沙滩伞	🏖 ⛱️
+wu du	雾都	🌁
+di shi	的士	🚕 🚖
+san jiao ji	三脚鸡	🛺
+jing che deng	警车灯	🚨
+nao biao	闹表	⏰
+bi lu zhong	壁炉钟	🕰
+mei yue	眉月	🌒 🌘
+wei xiao de xin yue	微笑的新月	🌚
+you huan xing xing	有环行星	🪐
+da yu	大雨	⛈️
+qing ou you yun	晴偶有云	🌤
+shou qi de san	收起的伞	🌂
+bao zhu	爆竹	🧨
+li bin hua	礼宾花	🎉
+pai dui li bin hua	派对礼宾花	🎉
+qi xi shu	七夕树	🎋
+ri ben ren xing	日本人形	🎎
+ban qiu pai	板球拍	🏏
+dai gun qiu	袋棍球	🥍
+yu gan	渔竿	🎣
+jia xue qiao	驾雪橇	🛷
+liu shi	溜石	🥌
+feng yuan	风鸢	🪁
+zhi yuan	纸鸢	🪁
+tai qiu	台球	🎱
+pi na ta	皮纳塔	🪅
+dai kuang de hua	带框的画	🖼
+yu yi	浴衣	👘
+sha li	纱丽	🥻
+bao bao	包包	👜
+jia zhi liang xie	夹趾凉鞋	🩴
+gao gen er	高跟儿	👠
+gao gen er xie	高跟儿鞋	👠
+gao gen er liang xie	高跟儿凉鞋	👡
+gao gen er xue	高跟儿靴	👢
+cha shu	叉梳	🪮
+bai shi zi tou kui	白十字头盔	⛑️
+bai shi zi an quan mao	白十字安全帽	⛑️
+shi zi an quan mao	十字安全帽	⛑️
+qiu hun jie	求婚戒	💍
+yi jing yin de yang sheng qi	已静音的扬声器	🔇
+dian ping hua kuai	电平滑块	🎚
+gu hua	固话	☎️
+dai juan bian de zhi	带卷边的纸	📃
+juan bian de zhi	卷边的纸	📃
+shou ju	收据	🧾
+shou xin	收信	📥
+tu ding	图钉	📌
+yuan tu ding	圆图钉	📍
+zhi chi	直尺	📏
+ka pian cun dang he	卡片存档盒	🗃
+he shang de suo	合上的锁	🔒
+dai mo shui bi de suo	带墨水笔的锁	🔏
+yi suo shang dan gua zhe yao shi de suo	已锁上但挂着钥匙的锁	🔐
+lao yao shi	老钥匙	🗝
+lao shi yao shi	老式钥匙	🗝
+chui zi yu gao	锤子与镐	⚒️
+chui zi he gao	锤子和镐	⚒️
+shuang jian jiao cha	双剑交叉	⚔️
+fei qu lai qi	飞去来器	🪃
+ju zi	锯子	🪚
+luo mu ji luo shuan	螺母及螺栓	🔩
+jia qian	夹钳	🗜
+shou zhang	手杖	🦯
+ci shi	磁石	🧲
+sha fa he deng	沙发和灯	🛋
+shui ba zi	水拔子	🪠
+tong tong le	通通乐	🪠
+zhi yan	纸烟	🚬
+lai yi gen er	来一根儿	🚬
+gu hui gang	骨灰缸	⚱️
+feng jin weng	奉金瓮	⚱️
+jin weng	金瓮	⚱️
+gu weng	骨瓮	⚱️
+la ji diu qi chu	垃圾丢弃处	🚮
+hu zhao jian cha chu	护照检查处	🛂
+xue tong guo jie	学童过街	🚸
+qing wu shi ru	请勿驶入	⛔
+wu reng la ji	勿扔垃圾	🚯
+wu diu la ji	勿丢垃圾	🚯
+jin diu la ji	禁丢垃圾	🚯
+you shang jian tou	右上箭头	↗️ ↗
+you xia jian tou	右下箭头	↘️ ↘
+ji du	基督	✝️
+kan da fu hao	坎达符号	🪯
+chu hao	除号	➗
+lia tan hao	俩叹号	‼️
+tan wen hao	叹问号	⁉️
+tan hao wen hao	叹号问号	⁉️
+bai tan hao	白叹号	❕
+dan she zhi zhang	单蛇之杖	⚕
+dui hao	对号	✅ ✔
+juan qu huan	卷曲环	➰
+shuang juan qu huan	双卷曲环	➿
+ge ji hao	歌记号	〽️
+ba lun fu xing hao	八轮辐星号	✳️
+xing hao jian	星号键	*️⃣
+da xie	大写	🔠
+xiao yuan dian er	小圆点儿	⚪
+ju xing	矩形	⬛ ⬜
+xiao fang pian	小方片	🔸 🔹
+bai bian xian fang xing an niu	白边线方形按钮	🔳
+bai bian xian zheng fang xing an niu	白边线正方形按钮	🔳
+hei bian xian fang xing an niu	黑边线方形按钮	🔲
+zhong dian qi	终点旗	🏁
+jiao cha qi	交叉旗	🎌
+hei se qi	黑色旗	🏴
+hei se qi zi	黑色旗子	🏴
+bai se qi zi	白色旗子	🏳
+tong xing qi	同性旗	🏳️‍🌈
+kua xing bie qi	跨性别旗	🏳️‍⚧️
+a he wei nan ma	阿赫韦南马	🇦🇽
+sheng ba tai le mi	圣巴泰勒米	🇧🇱
+he shu jia le bi qu	荷属加勒比区	🇧🇶
+ke ke si	科科斯	🇨🇨
+ke li po dun dao	克利珀顿岛	🇨🇵
+xiu da ji mei li li ya	休达及梅利利亚	🇪🇦
+he de dao he mai ke tang na qun dao	赫德岛和麦克唐纳群岛	🇭🇲
+hong du la si gong he guo	洪都拉斯共和国	🇭🇳
+ma li gong he guo	马里共和国	🇲🇱
+ka ta er guo	卡塔尔国	🇶🇦
+si wa er ba he yang ma yan	斯瓦尔巴和扬马延	🇸🇯
+su li nan gong he guo	苏里南共和国	🇸🇷
+zha de	乍得	🇹🇩
+zha de gong he guo	乍得共和国	🇹🇩
+duo ge gong he guo	多哥共和国	🇹🇬
+fan di gang cheng guo	梵蒂冈城国	🇻🇦
+wa li si he fu tu na	瓦利斯和富图纳	🇼🇫
+fan zi kuang	反字框	⺁
+jiong bu	冂部	⺆
+xie dao tou	斜刀头	⺈
+fu zi tou	负字头	⺈
+feng zi tou	风字头	𠘨
+feng zi kuang	凤字框	𠘨
+ji zi tou	几字头	𠘨
+ji zi di	几字底	𠘨
+cang zi di	仓字底	㔾
+yang zi pang	羊字旁	⺶ ⺷
+yang zi tou	羊字头	⺷ ⺶
+mei chu	美雏	みひな
+ri xiang zhen lin	日向真凛	ひなたまりん
+yi teng sha ye xiang	伊藤沙也香	うんぱい
+ying you luo	樱由罗	さくらゆら
+zao ye shi	早野诗	はやのうた
+liang ge er	两个而	𦓔
+liang ge yu	两个余	𠎳
+liang ge bai	两个白	㿟
+liang ge ji	两个几	𠘬
+liang ge yi	两个乙	𠃐
+liang ge yi	两个亦	𠅯
+liang ge xin	两个心	𢗰
+liang ge yu	两个予	㐨
+liang ge xiang	两个享	㝇
+liang ge yin	两个音	䪭
+liang ge yu	两个禺	𥝉
+liang ge ju	两个句	𠣪
+liang ge xi	两个昔	𣊣
+liang ge yi	两个易	𣊷
+liang ge mou	两个牟	𤚅
+liang ge yi	两个邑	䣈
+liang ge li	两个隶	𨽼
+liang ge qi	两个乞	𬼠
+san ge shi	三个十	𠦄
+san ge she	三个舍	𠑰
+san ge quan	三个全	𠓾
+san ge tian	三个天	𡙎
+san ge zhi	三个至	𦥏
+san ge jia	三个加	𫦹
+san ge niao	三个鸟	𪉓
+si ge yue	四个曰	𣊭
+si ge ju	四个車	𨏿
+yao ta	约塔	ι Ι
+la mu da	拉姆达	λ Λ
+ke xi	克西	ξ Ξ
+yu pu xi long	宇普西隆	υ Υ
+xi la zi mu	希腊字母	αΑ βΒ
+fan wen hao	反问号	¿
+ba fen zhi wu	八分之五	⅝
+shu	书	📖
+san	三	3️⃣
+ting	听	👂
+jia	加	➕
+jia	家	🏠
+wu	无	🈚️
+che	车	🚗
+shui	水	💦
+ai	爱	♥️
+du	度	°
+qiang	强	👍
+hua	花	🌷
+si	四	4️⃣
+shou	手	✋
+ha	哈	😄
+xin	心	♥️
+men	门	🚪
+wu	五	5️⃣
+jiu	酒	🍷
+pa	怕	😨
+zan	赞	👍
+keng	坑	🕳
+pai	派	🥧
+zhi	指	🈯
+gou	狗	🐶
+rou	肉	🍖
+xiao	笑	😄
+dao	刀	🔪
+mao	猫	🐱
+chu	除	➗
+nv	女	♀
+nan	男	♂
+yun	云	☁️
+niu	牛	🐮
+ma	马	🐴
+liu	六	6️⃣
+tui	腿	🦵
+yu	鱼	🐟
+huo	火	🔥
+cuo	错	❌
+man	满	🈵
+ai	唉	😮‍💨
+kou	口	👄
+ku	哭	😢
+re	热	🥵
+ti	踢	🦶
+yan	盐	🧂
+cha	茶	🍵
+tang	糖	🍬
+jiao	脚	🦶
+cai	踩	🦶
+shu	树	🌳
+qi	七	7️⃣
+shan	山	⛰️
+zhi	纸	📄
+zuo	左	⬅️
+long	龙	🐲
+tang	汤	🥣
+zhu	猪	🐷
+deng	灯	💡
+zui	嘴	👄
+chuan	船	🚢
+ba	八	8️⃣
+ji	鸡	🐔
+niao	鸟	🐦
+gui	鬼	👻
+ling	零	0️⃣
+kong	空	🈳
+zhu	祝	㊗️
+chuang	床	🛏
+jiu	九	9️⃣
+ding	顶	🆙
+qin	亲	💋
+lang	狼	🐺
+you	右	➡️
+leng	冷	🥶
+yan	眼	👀
+bing	冰	🧊
+shi	屎	💩
+jian	减	➖
+zu	足	🦶
+suo	锁	🔒
+shi	十	🔟
+yu	雨	🌧
+dan	蛋	🥚
+xue	雪	❄️
+ya	牙	🦷
+she	蛇	🐍
+yang	羊	🐑
+bing	饼	🫓
+he	合	🈴
+heng	哼	😤
+wan	碗	🥣
+dong	洞	🕳
+ge	割	🈹
+gu	鼓	🥁
+bang	棒	👍
+jiang	姜	🫚
+ya	鸭	🦆
+tu	吐	🤮
+nao	脑	🧠
+la	辣	🥵
+er	耳	👂
+han	汗	😅
+fei	肺	🫁
+xiong	熊	🐻
+xia	虾	🦐
+miao	喵	🐱
+shen	申	🈸
+cheng	乘	✖️
+qiao	桥	🌉
+ye	耶	✌️
+zhen	针	🪡
+hu	虎	🐯
+xie	蟹	🦀
+ku	酷	🆒
+wen	闻	👃
+lang	浪	🌊
+ying	营	🈺
+dou	豆	🫘
+yun	晕	😵
+nu	怒	😡
+tu	兔	🐰
+quan	犬	🐕
+lu	鹿	🦌
+li	梨	🍐
+bi	鼻	👃
+lv	驴	🫏
+hou	猴	🐵
+suan	蒜	🧄
+wen	吻	💋
+chun	唇	💋
+jin	禁	🈲
+you	鼬	🦨
+gui	龟	🐢
+ying	鹰	🦅
+cha	叉	❌
+kun	困	😪
+tao	桃	🍑
+she	舌	👅
+xu	嘘	🤫
+xiu	嗅	👃
+mao	锚	⚓
+bao	豹	🐆
+lei	蕾	つぼみ
+ha	蛤	🐸
+mai	霾	🌫
+mi	秘	㊙️
+xiao	鸮	🦉
+huan	獾	🦡

@@ -106,7 +106,9 @@ int main(int argc, char** argv) {
     } symbols[] = {{L"pai", L"π"},      {L"genhao", L"√"},  {L"zhengfu", L"±"},
                    {L"jifen", L"∫"},    {L"oumu", L"Ω"},    {L"jiantou", L"→"},
                    {L"xiaoku", L"😂"},  {L"ganga", L"😅"},  {L"jiantouh", nullptr},
-                   {L"liuh", L"😅"},    {L"women", nullptr}};
+                   {L"liuh", L"😅"},    {L"women", nullptr},  {L"quansan", L"③"},
+                   {L"luomasi", L"Ⅳ"}, {L"shizuo", nullptr}, {L"shishuji", L"ℝ"},
+                   {L"shizhi", L"☝️"}, {L"baiyangzuo", L"♈"}, {L"zeta", L"ζ"}};
     const auto is_symbol = [](const std::wstring& text) {
       return std::ranges::none_of(text, [](wchar_t c) {
         return (c >= 0x3400 && c <= 0x9FFF) || (c < 0x80 && c != L' ');

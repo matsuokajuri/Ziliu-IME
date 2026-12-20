@@ -375,3 +375,258 @@ gan tan hao	感叹号	！ ❗
 jing tan hao	惊叹号	！ ❗
 bai fen bai	百分百	💯
 yi bai fen	一百分	💯
+
+# 数学（续）
+si ci gen hao	四次根号	∜
+zheng wu qiong	正无穷	+∞
+fu wu qiong	负无穷	−∞
+zheng chu	整除	∣
+bu zheng chu	不整除	∤
+dian cheng	点乘	⋅
+cha cheng	叉乘	×
+zhang liang ji	张量积	⊗
+zhi he	直和	⊕
+zhen bao han	真包含	⊋
+tong gou	同构	≅
+tong yu	同余	≡
+ding yi wei	定义为	≔ ≜
+bu cun zai	不存在	∄
+duan yan	断言	⊢
+shi shu ji	实数集	ℝ
+zheng shu ji	整数集	ℤ
+zi ran shu ji	自然数集	ℕ
+you li shu ji	有理数集	ℚ
+fu shu ji	复数集	ℂ
+shang qu zheng	上取整	⌈⌉
+xia qu zheng	下取整	⌊⌋
+fan shu	范数	‖
+pu lang ke	普朗克	ℏ ℎ
+jiao fen	角分	′
+jiao miao	角秒	″
+qiu mian jiao	球面角	∢
+ka fang	卡方	χ²
+wu fen zhi yi	五分之一	⅕
+wu fen zhi er	五分之二	⅖
+wu fen zhi san	五分之三	⅗
+wu fen zhi si	五分之四	⅘
+liu fen zhi yi	六分之一	⅙
+liu fen zhi wu	六分之五	⅚
+ba fen zhi yi	八分之一	⅛
+ba fen zhi san	八分之三	⅜
+ba fen zhi wu	八分之五	⅝
+ba fen zhi qi	八分之七	⅞
+shang biao	上标	⁰ ¹ ² ³ ⁿ
+xia biao	下标	₀ ₁ ₂ ₃ ₙ
+shang biao ling	上标零	⁰
+shang biao yi	上标一	¹
+shang biao er	上标二	²
+shang biao san	上标三	³
+shang biao si	上标四	⁴
+shang biao wu	上标五	⁵
+shang biao liu	上标六	⁶
+shang biao qi	上标七	⁷
+shang biao ba	上标八	⁸
+shang biao jiu	上标九	⁹
+xia biao ling	下标零	₀
+xia biao yi	下标一	₁
+xia biao er	下标二	₂
+xia biao san	下标三	₃
+xia biao si	下标四	₄
+xia biao wu	下标五	₅
+xia biao liu	下标六	₆
+xia biao qi	下标七	₇
+xia biao ba	下标八	₈
+xia biao jiu	下标九	₉
+
+# 希腊字母（续）
+yi ta	伊塔	η
+ai ta	艾塔	η
+ze ta	泽塔	ζ
+yue ta	约塔	ι
+ka pa	卡帕	κ
+niu	纽	ν
+ke xi	克西	ξ Ξ
+ao mi ke rong	奥米克戎	ο
+yu pu xi long	宇普西龙	υ
+ka yi	卡伊	χ
+
+# 单位（续）
+he zi	赫兹	㎐
+qian he	千赫	㎑
+wa te	瓦特	W
+qian wa	千瓦	㎾
+zhao wa	兆瓦	㎿
+hao wa	毫瓦	㎽
+fu te	伏特	V
+qian fu	千伏	㎸
+hao fu	毫伏	㎷
+an pei	安培	A
+hao an	毫安	㎃
+wei an	微安	㎂
+wei fa	微法	㎌
+pi fa	皮法	㎊
+qian pa	千帕	㎪
+zhao pa	兆帕	㎫
+qian ka	千卡	㎉
+ka lu li	卡路里	㎈
+mo er	摩尔	㏖
+liu ming	流明	㏐
+le ke si	勒克斯	㏓
+gong qing	公顷	㏊
+sheng	升	ℓ
+zhao zi jie	兆字节	㎆
+ji zi jie	吉字节	㎇
+mi mei miao	米每秒	㎧
+ying cun	英寸	″
+ying chi	英尺	′
+pi miao	皮秒	㎰
+li fang qian mi	立方千米	㎦
+li fang hao mi	立方毫米	㎣
+ping fang hao mi	平方毫米	㎟
+
+# 数字
+quan yi	圈一	①
+quan er	圈二	②
+quan san	圈三	③
+quan si	圈四	④
+quan wu	圈五	⑤
+quan liu	圈六	⑥
+quan qi	圈七	⑦
+quan ba	圈八	⑧
+quan jiu	圈九	⑨
+quan shi	圈十	⑩
+dai quan shu zi	带圈数字	① ② ③ ④ ⑤ ⑥ ⑦ ⑧
+luo ma shu zi	罗马数字	Ⅰ Ⅱ Ⅲ Ⅳ Ⅴ Ⅵ Ⅶ Ⅷ
+luo ma yi	罗马一	Ⅰ
+luo ma er	罗马二	Ⅱ
+luo ma san	罗马三	Ⅲ
+luo ma si	罗马四	Ⅳ
+luo ma wu	罗马五	Ⅴ
+luo ma liu	罗马六	Ⅵ
+luo ma qi	罗马七	Ⅶ
+luo ma ba	罗马八	Ⅷ
+luo ma jiu	罗马九	Ⅸ
+luo ma shi	罗马十	Ⅹ
+luo ma shi yi	罗马十一	Ⅺ
+luo ma shi er	罗马十二	Ⅻ
+kuo hao yi	括号一	⑴ ㈠
+kuo hao er	括号二	⑵ ㈡
+kuo hao san	括号三	⑶ ㈢
+kuo hao si	括号四	⑷ ㈣
+kuo hao wu	括号五	⑸ ㈤
+ling	零	〇
+
+# 箭头（续）
+zuo shang	左上	↖
+you shang	右上	↗
+you xia	右下	↘
+zuo xia	左下	↙
+chang jian tou	长箭头	⟶ ⟵
+xu xian jian tou	虚线箭头	⇢ ⇠
+wan jian tou	弯箭头	↪ ↩
+che xiao	撤销	↶ ↩
+chong zuo	重做	↷ ↪
+shua xin	刷新	↻ 🔄
+san jiao jian tou	三角箭头	► ◄
+
+# 键盘
+ming ling jian	命令键	⌘
+xuan xiang jian	选项键	⌥
+shang dang jian	上档键	⇧
+kong zhi jian	控制键	⌃
+hui che jian	回车键	⏎ ↵
+tui ge jian	退格键	⌫
+shan chu jian	删除键	⌦ ⌫
+zhi biao jian	制表键	⇥
+tui chu jian	退出键	⎋
+kong ge jian	空格键	␣
+da xie suo ding	大写锁定	⇪
+
+# 图形（续）
+shi xin yuan	实心圆	●
+kong xin yuan	空心圆	○
+tong xin yuan	同心圆	◎
+ban yuan	半圆	◐ ◑
+shi xin fang kuai	实心方块	■
+kong xin fang kuai	空心方块	□
+shi xin san jiao	实心三角	▲ ▼
+kong xin san jiao	空心三角	△ ▽
+shi xin ling xing	实心菱形	◆
+kong xin ling xing	空心菱形	◇
+liu bian xing	六边形	⬡ ⬢
+liu mang xing	六芒星	✡
+kong xin ai xin	空心爱心	♡
+shi xin ai xin	实心爱心	♥
+xiao hua	小花	❀ ✿
+jin du tiao	进度条	█ ▓ ░
+fu xuan kuang	复选框	☐ ☑ ☒
+dai ban	待办	☐ ☑
+heng xian	横线	─ ━ —
+shu xian	竖线	│ ┃ ｜
+xu xian	虚线	┄ ┈
+shi zi	十字	┼ ✚
+biao ge xian	表格线	┌ ┬ ┐ ├ ┼ ┤
+
+# 标点（续）
+dun hao	顿号	、
+fen hao	分号	；
+mao hao	冒号	：
+ju hao	句号	。
+dou hao	逗号	，
+yin hao	引号	“” ‘’
+kuo hao	括号	（） 【】 ［］
+jian kuo hao	尖括号	〈〉 ‹›
+liu jiao kuo hao	六角括号	〔〕
+shuang tan hao	双叹号	‼
+wen tan hao	问叹号	⁉
+dao wen hao	倒问号	¿
+dao tan hao	倒叹号	¡
+tong shang	同上	〃
+die zi	叠字	々
+sheng diao	声调	ˉ ˊ ˇ ˋ
+jian hao	剑号	† ‡
+xia hua xian	下划线	＿
+xie gang	斜杠	／
+fan xie gang	反斜杠	＼
+shu gang	竖杠	｜
+
+# 其他标记
+guo ji yin biao	国际音标	ə ɪ ʃ θ ŋ ʒ
+fu wu shang biao	服务商标	℠
+you bian	邮编	〒
+bao mi	保密	㊙
+mi mi	秘密	㊙ 🤫
+zhu fu	祝福	㊗ 🙏
+xin feng	信封	✉
+dian hua	电话	☎ 📞
+wen quan	温泉	♨
+hui shou	回收	♻️
+yuan zi	原子	⚛
+tian ping	天平	⚖️
+he ping	和平	☮ 🕊️
+shi zi jia	十字架	✝
+xing yue	星月	☪
+wu zhang ai	无障碍	♿
+jian dao	剪刀	✂️
+gang bi	钢笔	✒️
+qian bi	铅笔	✏️
+ba gua	八卦	☰ ☱ ☲ ☳ ☴ ☵ ☶ ☷
+guo ji xiang qi	国际象棋	♔ ♕ ♖ ♗ ♘ ♙
+tou zi	骰子	🎲 ⚀ ⚁ ⚂ ⚃ ⚄ ⚅
+shai zi	色子	🎲
+pu ke	扑克	♠ ♥ ♣ ♦
+gao yin pu hao	高音谱号	𝄞
+huan yuan hao	还原号	♮
+bai yang zuo	白羊座	♈
+jin niu zuo	金牛座	♉
+shuang zi zuo	双子座	♊
+ju xie zuo	巨蟹座	♋
+shi zi zuo	狮子座	♌
+chu nv zuo	处女座	♍
+tian cheng zuo	天秤座	♎
+tian ping zuo	天平座	♎
+tian xie zuo	天蝎座	♏
+she shou zuo	射手座	♐
+mo jie zuo	摩羯座	♑
+shui ping zuo	水瓶座	♒
+shuang yu zuo	双鱼座	♓
