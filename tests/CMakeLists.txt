@@ -58,11 +58,11 @@ ziliu_configure_target(ziliu_ui_preview_window_tests)
 add_test(NAME ziliu_ui_preview_window_tests COMMAND ziliu_ui_preview_window_tests)
 set_tests_properties(ziliu_ui_preview_window_tests PROPERTIES TIMEOUT 20)
 
-add_executable(ziliu_ui_emoji_runs_tests ui_emoji_runs_tests.cpp)
-target_link_libraries(ziliu_ui_emoji_runs_tests PRIVATE dwrite)
-ziliu_configure_target(ziliu_ui_emoji_runs_tests)
-add_test(NAME ziliu_ui_emoji_runs_tests
-         COMMAND ziliu_ui_emoji_runs_tests
+add_executable(ziliu_ui_symbol_fonts_tests ui_symbol_fonts_tests.cpp)
+target_link_libraries(ziliu_ui_symbol_fonts_tests PRIVATE dwrite)
+ziliu_configure_target(ziliu_ui_symbol_fonts_tests)
+add_test(NAME ziliu_ui_symbol_fonts_tests
+         COMMAND ziliu_ui_symbol_fonts_tests
                  "${PROJECT_SOURCE_DIR}/data/symbols/lua/ziliu_symbols_data.txt"
                  "${PROJECT_SOURCE_DIR}/data/symbols/lua/ziliu_symbols_emoji.txt")
 

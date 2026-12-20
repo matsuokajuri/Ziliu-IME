@@ -1,7 +1,8 @@
-// Emoji sequences are found whole, and drawn without a missing glyph.
-#include "../src/ui/src/emoji_runs.h"
+// Emoji and mathematics are found whole and drawn in their own fonts, without a
+// missing glyph and without moving the text beside them.
+#include "../src/ui/src/symbol_fonts.h"
 
-#include <dwrite.h>
+#include <dwrite_3.h>
 #include <windows.h>
 #include <wrl/client.h>
 
@@ -15,6 +16,7 @@ namespace {
 
 using Microsoft::WRL::ComPtr;
 using ziliu::ui::detail::FindEmojiRuns;
+using ziliu::ui::detail::FindMathRuns;
 using Runs = std::vector<ziliu::ui::detail::TextRun>;
 
 int failures = 0;
@@ -30,6 +32,8 @@ class Inspector final : public IDWriteTextRenderer {
  public:
   bool missing = false;
   int glyphs = 0;
+  float baseline = 0;
+  std::wstring family;  // Of the last run.
   STDMETHODIMP QueryInterface(REFIID id, void** object) override {
     const bool known = id == __uuidof(IUnknown) || id == __uuidof(IDWritePixelSnapping) ||
                        id == __uuidof(IDWriteTextRenderer);
@@ -50,8 +54,17 @@ class Inspector final : public IDWriteTextRenderer {
     *pixels = 1;
     return S_OK;
   }
-  STDMETHODIMP DrawGlyphRun(void*, FLOAT, FLOAT, DWRITE_MEASURING_MODE, const DWRITE_GLYPH_RUN* run,
-                            const DWRITE_GLYPH_RUN_DESCRIPTION*, IUnknown*) override {
+  STDMETHODIMP DrawGlyphRun(void*, FLOAT, FLOAT baseline_y, DWRITE_MEASURING_MODE,
+                            const DWRITE_GLYPH_RUN* run, const DWRITE_GLYPH_RUN_DESCRIPTION*,
+                            IUnknown*) override {
+    baseline = baseline_y;
+    ComPtr<IDWriteFontFace3> face;
+    ComPtr<IDWriteLocalizedStrings> names;
+    wchar_t name[128]{};
+    if (SUCCEEDED(run->fontFace->QueryInterface(IID_PPV_ARGS(&face))) &&
+        SUCCEEDED(face->GetFamilyNames(&names)) && SUCCEEDED(names->GetString(0, name, 128))) {
+      family = name;
+    }
     for (UINT32 index = 0; index < run->glyphCount; ++index) {
       missing = missing || run->glyphIndices[index] == 0;
       ++glyphs;
@@ -79,7 +92,7 @@ Inspector Inspect(IDWriteFactory* factory, IDWriteTextFormat* format, const std:
     inspector.missing = true;
     return inspector;
   }
-  ziliu::ui::detail::UseEmojiFont(layout.Get(), text);
+  ziliu::ui::detail::UseSymbolFonts(factory, format, layout.Get(), text);
   layout->Draw(nullptr, &inspector, 0, 0);
   return inspector;
 }
@@ -106,6 +119,13 @@ int main(int argc, char** argv) {
   Expect(FindEmojiRuns(L"\u26F9\U0001F3FB") == Runs{{0, 3}}, "a skin tone on an older sign");
   Expect(FindEmojiRuns(L"\uFE0F\u20E3\u200D\xD83D").empty(), "stray parts");
 
+  Expect(FindMathRuns(L"5.π", {}) == Runs{{2, 1}} && FindMathRuns(L"1 ⌈⌉", {}) == Runs{{2, 2}} &&
+             FindMathRuns(L"5.−∞", {}) == Runs{{2, 2}},
+         "mathematics without its label");
+  Expect(FindMathRuns(L"派 kΩ μm ℃ № ①", {}).empty(), "units, marks and text");
+  Expect(FindMathRuns(L"\u27A1\uFE0F \u2194\uFE0F", FindEmojiRuns(L"\u27A1\uFE0F \u2194\uFE0F")).empty(),
+         "an arrow shown as an emoji");
+
   ComPtr<IDWriteFactory> factory;
   ComPtr<IDWriteTextFormat> format;
   if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
@@ -119,6 +139,16 @@ int main(int argc, char** argv) {
   for (const wchar_t* text : {L"3\uFE0F\u20E3", L"#\uFE0F\u20E3", L"\U0001F926\u200D\u2642\uFE0F"}) {
     const auto shown = Inspect(factory.Get(), format.Get(), text);
     Expect(!shown.missing && shown.glyphs == 1, "a sequence is one glyph");
+  }
+  for (const wchar_t* text : {L"5.√", L"5.π", L"5.ℝ", L"5.∮", L"5.⊗"}) {
+    Expect(Inspect(factory.Get(), format.Get(), text).family == L"Cambria Math",
+           "mathematics uses its own font");
+  }
+  format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+  const float baseline = Inspect(factory.Get(), format.Get(), L"5.派").baseline;
+  for (const wchar_t* text : {L"5.√", L"5.\U0001F602", L"5.3\uFE0F\u20E3"}) {
+    const float shown = Inspect(factory.Get(), format.Get(), text).baseline;
+    Expect(shown > baseline - 0.5F && shown < baseline + 0.5F, "the baseline stays where text has it");
   }
   // Every symbol Ziliu itself offers has a glyph in the fonts of Windows.
   for (int index = 1; index < argc; ++index) {
@@ -134,6 +164,6 @@ int main(int argc, char** argv) {
     }
   }
   if (failures != 0) return EXIT_FAILURE;
-  std::cout << "emoji run tests passed\n";
+  std::cout << "symbol font tests passed\n";
   return EXIT_SUCCESS;
 }

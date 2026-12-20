@@ -1,6 +1,6 @@
 #include "ziliu/ui/candidate_window.h"
 #include "candidate_coordinate_space.h"
-#include "emoji_runs.h"
+#include "symbol_fonts.h"
 #include "native_candidate_geometry.h"
 #include "sogou_bitmap_patch.h"
 #include "sogou_gdi_raster_scale.h"
@@ -222,12 +222,12 @@ float MeasureTextWidth(IDWriteFactory* factory, IDWriteTextFormat* format,
                                        maximum_width, height, layout.GetAddressOf()))) {
     return 0.0F;
   }
-  detail::UseEmojiFont(layout.Get(), text);
+  detail::UseSymbolFonts(factory, format, layout.Get(), text);
   DWRITE_TEXT_METRICS metrics{};
   return SUCCEEDED(layout->GetMetrics(&metrics)) ? metrics.widthIncludingTrailingWhitespace : 0.0F;
 }
 
-// As ID2D1RenderTarget::DrawText, with emoji in color and in the emoji font.
+// As ID2D1RenderTarget::DrawText, with color emoji and the fonts for symbols.
 void DrawCandidateText(IDWriteFactory* factory, ID2D1RenderTarget* target,
                        IDWriteTextFormat* format, std::wstring_view text,
                        const D2D1_RECT_F& bounds, ID2D1Brush* brush) {
@@ -239,7 +239,7 @@ void DrawCandidateText(IDWriteFactory* factory, ID2D1RenderTarget* target,
                                        layout.GetAddressOf()))) {
     return;
   }
-  detail::UseEmojiFont(layout.Get(), text);
+  detail::UseSymbolFonts(factory, format, layout.Get(), text);
   target->DrawTextLayout(D2D1::Point2F(bounds.left, bounds.top), layout.Get(), brush,
                          D2D1_DRAW_TEXT_OPTIONS_CLIP | D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
 }
