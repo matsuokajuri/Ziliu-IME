@@ -21,6 +21,7 @@
 namespace ziliu::ui {
 
 struct CandidateCaretMailbox;
+struct CandidateFrameClock;
 
 class CandidateWindow final {
  public:
@@ -61,11 +62,17 @@ class CandidateWindow final {
   void RequestCaretPosition();
   void ApplyCaretPosition();
   void StopCaretPosition();
+  void PresentBeforeCaretReply();
   std::shared_ptr<CandidateCaretMailbox> caret_mailbox_;
+  std::shared_ptr<CandidateFrameClock> frame_clock_;
   std::optional<PendingPresentation> pending_presentation_;
   std::optional<RECT> verified_caret_;
   HWND caret_foreground_ = nullptr;
   HWND caret_focus_ = nullptr;
+  // The last input surface, and whether the host's own rectangle was right there.
+  HWND last_foreground_ = nullptr;
+  HWND last_focus_ = nullptr;
+  bool fallback_trusted_ = false;
   bool presentation_dirty_ = false;
   bool candidate_requested_visible_ = false;
   struct RenderPalette {
@@ -131,10 +138,13 @@ class CandidateWindow final {
   bool EnsureDeviceResources();
   bool EnsureLayeredSurface(UINT32 width, UINT32 height);
   void ReleaseLayeredSurface();
+  void ReleaseLayeredBitmap();
   [[nodiscard]] bool PresentLayeredSurface();
   [[nodiscard]] bool NativeAnimationsEnabled() const;
   void StartNativeFade(float from, float to, UINT duration, bool hide_after);
-  void AdvanceNativeFade();
+  bool StartFrames();
+  void AdvanceFrame();
+  [[nodiscard]] bool AdvanceNativeFade();
   void AdvanceNativeWidth();
   [[nodiscard]] float PresentedContentWidth() const;
   [[nodiscard]] D2D1_SIZE_F PresentedThemeSurfaceSize() const;
@@ -159,15 +169,16 @@ class CandidateWindow final {
   float surface_opacity_ = 1.0F;
   float fade_from_ = 1.0F;
   float fade_to_ = 1.0F;
-  ULONGLONG fade_started_ = 0;
+  double fade_started_ = 0.0;
   UINT fade_duration_ = 0;
   bool fade_active_ = false;
   bool hide_after_fade_ = false;
   bool width_active_ = false;
-  RECT width_from_rectangle_{};
   RECT width_to_rectangle_{};
   RECT width_presented_rectangle_{};
-  double width_started_ms_ = 0.0;
+  double width_left_ = 0.0;
+  double width_right_ = 0.0;
+  double width_stepped_ms_ = 0.0;
   float dpi_scale_ = 1.0F;
   float layout_scale_ = 1.0F;
   float preedit_height_ = 42.0F;
@@ -209,7 +220,8 @@ class CandidateWindow final {
   HDC layered_memory_dc_ = nullptr;
   HBITMAP layered_bitmap_ = nullptr;
   HGDIOBJ layered_previous_bitmap_ = nullptr;
-  SIZE layered_pixel_size_{};
+  SIZE layered_pixel_size_{};   // The part in use.
+  SIZE layered_capacity_{};     // Of the bitmap, which only grows.
   Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> text_brush_;
   Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> preedit_brush_;
   Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> highlighted_text_brush_;

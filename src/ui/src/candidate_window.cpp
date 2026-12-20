@@ -39,9 +39,20 @@ struct CandidateCaretMailbox {
   std::optional<RECT> rectangle;
 };
 
+// Shared with a thread-pool callback that paces frames to the display while
+// something moves. At most one frame message is waiting at any time.
+struct CandidateFrameClock {
+  std::mutex mutex;
+  HWND window = nullptr;
+  bool running = false;
+  bool worker = false;
+  bool pending = false;
+};
+
 namespace {
 
 constexpr UINT kCaretPositionReady = WM_APP + 0x271;
+constexpr UINT kAnimationFrame = WM_APP + 0x272;
 constexpr UINT_PTR kCaretPositionTimer = 0x5A03;
 
 std::optional<RECT> ReadFocusedCaret(HWND foreground, HWND focus) {
@@ -142,12 +153,15 @@ void CALLBACK QueryCaretOnWorker(PTP_CALLBACK_INSTANCE callback, void* parameter
 
 constexpr wchar_t kCandidateWindowClass[] = L"Ziliu.CandidateWindow.v1";
 constexpr wchar_t kCandidatePreviewClass[] = L"Ziliu.CandidatePreview.v1";
-constexpr UINT_PTR kNativeFadeTimer = 0x5A01;
-constexpr UINT_PTR kNativeWidthTimer = 0x5A02;
-// A 16ms USER timer can land on every other 15.6ms system tick (~32 FPS).
-// Request the supported 10ms minimum, without changing system timer resolution.
-constexpr UINT kNativeWidthInterval = USER_TIMER_MINIMUM;
-constexpr float kNativeWidthDuration = 180.0F;
+// Only where no thread-pool callback is available.
+constexpr UINT_PTR kFrameFallbackTimer = 0x5A01;
+// A growing window covers its last candidates until it is wide enough: be quick.
+constexpr double kGrowTime = 12.0;
+constexpr double kShrinkTime = 22.0;
+constexpr UINT kFadeInDuration = 70;
+constexpr UINT kFadeOutDuration = 60;
+// Frames closer together than this are not worth the host's time.
+constexpr double kMinimumFrameInterval = 6.0;
 
 double NativeAnimationMilliseconds() {
   static const double ticks_per_ms = [] {
@@ -159,6 +173,41 @@ double NativeAnimationMilliseconds() {
   QueryPerformanceCounter(&counter);
   return static_cast<double>(counter.QuadPart) / ticks_per_ms;
 }
+
+struct FrameWorker {
+  std::shared_ptr<CandidateFrameClock> clock;
+  HMODULE module;
+};
+
+void CALLBACK PaceFramesOnWorker(PTP_CALLBACK_INSTANCE callback, void* parameter) {
+  std::unique_ptr<FrameWorker> worker(static_cast<FrameWorker*>(parameter));
+  FreeLibraryWhenCallbackReturns(callback, worker->module);
+  CallbackMayRunLong(callback);
+  auto& clock = *worker->clock;
+  double last = NativeAnimationMilliseconds() - kMinimumFrameInterval;
+  for (;;) {
+    const double waiting = NativeAnimationMilliseconds();
+    const HRESULT flushed = DwmFlush();
+    double now = NativeAnimationMilliseconds();
+    if (FAILED(flushed) || now - waiting < 0.5) {
+      Sleep(1);  // Without a compositor to wait for.
+      now = NativeAnimationMilliseconds();
+    }
+    std::lock_guard lock(clock.mutex);
+    if (!clock.running || clock.window == nullptr) {
+      clock.worker = false;
+      return;
+    }
+    if (clock.pending || now - last < kMinimumFrameInterval) continue;
+    if (!PostMessageW(clock.window, kAnimationFrame, 0, 0)) {
+      clock.running = clock.worker = false;
+      return;
+    }
+    clock.pending = true;
+    last = now;
+  }
+}
+
 constexpr float kVerticalWindowWidth = 420.0F;
 constexpr float kMinimumHorizontalWindowWidth = 280.0F;
 constexpr float kMinimumHorizontalCandidateWidth = 68.0F;
@@ -553,6 +602,8 @@ bool CandidateWindow::CreateInternal(HWND owner, bool preview) {
   if (!preview) {
     caret_mailbox_ = std::make_shared<CandidateCaretMailbox>();
     caret_mailbox_->window = window_;
+    frame_clock_ = std::make_shared<CandidateFrameClock>();
+    frame_clock_->window = window_;
     const DWM_WINDOW_CORNER_PREFERENCE preference = DWMWCP_ROUND;
     DwmSetWindowAttribute(window_, DWMWA_WINDOW_CORNER_PREFERENCE, &preference,
                           sizeof(preference));
@@ -574,8 +625,16 @@ void CandidateWindow::Show(const core::CompositionSnapshot& snapshot,
   RequestCaretPosition();
   // Content updates do not get to overwrite a verified position with the TSF
   // fallback. On first show, wait for the asynchronous position decision.
+  PresentBeforeCaretReply();
+}
+
+void CandidateWindow::PresentBeforeCaretReply() {
   if (verified_caret_) {
     PresentAtCaret(verified_caret_);
+  } else if (fallback_trusted_) {
+    // The host reported the right place here before: do not make the first key of
+    // every word wait for the asynchronous reply, which still corrects this.
+    PresentAtCaret(std::nullopt);
   }
 }
 
@@ -592,6 +651,15 @@ void CandidateWindow::PresentAtCaret(const std::optional<RECT>& rectangle) {
     return;
   }
   if (rectangle) {
+    const RECT& host = pending_presentation_->fallback;
+    const LONG shared = std::min(host.bottom, rectangle->bottom) - std::max(host.top, rectangle->top);
+    const LONG line = std::min(host.bottom - host.top, rectangle->bottom - rectangle->top);
+    const bool same_line = line > 0 && shared * 2 >= line;
+    if (!verified_caret_) {
+      fallback_trusted_ = same_line && std::abs(host.left - rectangle->left) <= 64;
+    } else if (!same_line) {
+      fallback_trusted_ = false;
+    }
     verified_caret_ = rectangle;
   }
   // A transient provider failure must not resurrect a stale TSF rectangle.
@@ -729,7 +797,6 @@ void CandidateWindow::ShowInternal(const core::CompositionSnapshot& snapshot,
       !settings_.custom_candidate_fonts && !settings_.custom_candidate_font_size;
   const bool animate = NativeAnimationsEnabled();
   if (!animate) {
-    KillTimer(window_, kNativeFadeTimer);
     fade_active_ = false;
     surface_opacity_ = 1.0F;
   }
@@ -1143,38 +1210,36 @@ void CandidateWindow::ShowInternal(const core::CompositionSnapshot& snapshot,
 
   if (animate) {
     if (!was_visible) {
-      StartNativeFade(0.0F, 1.0F, 110, false);
+      StartNativeFade(0.0F, 1.0F, kFadeInDuration, false);
     } else if (was_hiding) {
-      StartNativeFade(surface_opacity_, 1.0F, 80, false);
+      StartNativeFade(surface_opacity_, 1.0F, kFadeInDuration, false);
     }
   }
   const RECT target_rectangle{x, y, x + width, y + height};
   const bool can_animate_width = animate && was_visible && !was_hiding &&
       height == previous_rectangle.bottom - previous_rectangle.top &&
       previous_rectangle.left >= work_left && previous_rectangle.right <= work_right;
-  // Repeated snapshots at the same target must not restart the timer. New input
-  // retargets from the last presented window rectangle, including mid-animation.
-  if (!can_animate_width || !width_active_ || !EqualRect(&target_rectangle, &width_to_rectangle_)) {
-    KillTimer(window_, kNativeWidthTimer);
+  // The edges follow their target from wherever they are, so a new target on
+  // every key carries on with the motion instead of starting another one.
+  const bool moves = can_animate_width && (target_rectangle.left != previous_rectangle.left ||
+                                           target_rectangle.right != previous_rectangle.right);
+  if (!moves) {
     width_active_ = false;
-    width_to_rectangle_ = target_rectangle;
-    width_presented_rectangle_ = target_rectangle;
-    if (can_animate_width && width != previous_rectangle.right - previous_rectangle.left) {
-      width_from_rectangle_ = previous_rectangle;
-      width_started_ms_ = NativeAnimationMilliseconds();
-      width_active_ = SetTimer(window_, kNativeWidthTimer, kNativeWidthInterval, nullptr) != 0;
-      if (width_active_) {
-        width_presented_rectangle_ = detail::NativeWidthFrame(
-            width_from_rectangle_, target_rectangle, 0.0F, kNativeWidthDuration);
-      }
-    }
+  } else if (!width_active_) {
+    width_left_ = previous_rectangle.left;
+    width_right_ = previous_rectangle.right;
+    width_stepped_ms_ = NativeAnimationMilliseconds();
+    width_active_ = StartFrames();
+  }
+  width_to_rectangle_ = target_rectangle;
+  width_presented_rectangle_ = target_rectangle;
+  if (width_active_) {
+    width_presented_rectangle_.left = previous_rectangle.left;
+    width_presented_rectangle_.right = previous_rectangle.right;
   }
   const auto& presented = width_presented_rectangle_;
   SetWindowPos(window_, insert_after, presented.left, presented.top,
                presented.right - presented.left, height, position_flags);
-  if (width_active_ && (layered_pixel_size_.cx < width || layered_pixel_size_.cy != height)) {
-    DiscardDeviceResources();
-  }
   if (preview_bounds != nullptr && !layered_rendering_enabled_) {
     const int corner_diameter = ToPixels(kCornerRadius * 2.0F, dpi_scale_);
     HRGN region =
@@ -1185,9 +1250,18 @@ void CandidateWindow::ShowInternal(const core::CompositionSnapshot& snapshot,
   }
   layered_present_retry_attempted_ = false;
   InvalidateRect(window_, nullptr, FALSE);
+  if (!preview_mode_) {
+    // WM_PAINT waits behind all input: fast typing would starve it.
+    UpdateWindow(window_);
+  }
 }
 
 void CandidateWindow::StopCaretPosition() {
+  if (frame_clock_) {
+    std::lock_guard lock(frame_clock_->mutex);
+    frame_clock_->running = false;
+    frame_clock_->window = nullptr;
+  }
   if (caret_mailbox_) {
     std::lock_guard lock(caret_mailbox_->mutex);
     caret_mailbox_->alive = false;
@@ -1218,11 +1292,15 @@ void CandidateWindow::RequestCaretPosition() {
       std::lock_guard lock(caret_mailbox_->mutex);
       ++caret_mailbox_->revision;
     }
-    // Never animate an old input surface over a newly focused control.
-    KillTimer(window_, kNativeWidthTimer);
-    KillTimer(window_, kNativeFadeTimer);
-    width_active_ = fade_active_ = hide_after_fade_ = false;
-    ShowWindow(window_, SW_HIDE);
+    // Never animate an old input surface over a newly focused control. The next
+    // word in the same place may take over the window while it fades.
+    if (last_foreground_ != foreground || last_focus_ != info.hwndFocus) {
+      last_foreground_ = foreground;
+      last_focus_ = info.hwndFocus;
+      fallback_trusted_ = false;
+      width_active_ = fade_active_ = hide_after_fade_ = false;
+      ShowWindow(window_, SW_HIDE);
+    }
   }
   std::unique_lock lock(caret_mailbox_->mutex);
   if (caret_mailbox_->pending) {
@@ -1317,14 +1395,12 @@ void CandidateWindow::Hide() {
     ++caret_mailbox_->revision;
   }
   if (window_ != nullptr) {
-    KillTimer(window_, kNativeWidthTimer);
     width_active_ = false;
     if (NativeAnimationsEnabled() && IsWindowVisible(window_)) {
       if (!hide_after_fade_) {
-        StartNativeFade(surface_opacity_, 0.0F, 80, true);
+        StartNativeFade(surface_opacity_, 0.0F, kFadeOutDuration, true);
       }
     } else {
-      KillTimer(window_, kNativeFadeTimer);
       fade_active_ = false;
       hide_after_fade_ = false;
       surface_opacity_ = 1.0F;
@@ -1345,13 +1421,53 @@ bool CandidateWindow::NativeAnimationsEnabled() const {
          SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0) && enabled;
 }
 
+bool CandidateWindow::StartFrames() {
+  if (!frame_clock_) return false;
+  {
+    std::lock_guard lock(frame_clock_->mutex);
+    frame_clock_->running = true;
+    if (frame_clock_->worker) return true;
+    HMODULE module = nullptr;
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+                           reinterpret_cast<const wchar_t*>(&PaceFramesOnWorker), &module)) {
+      auto worker = std::make_unique<FrameWorker>(FrameWorker{frame_clock_, module});
+      if (TrySubmitThreadpoolCallback(PaceFramesOnWorker, worker.get(), nullptr)) {
+        static_cast<void>(worker.release());
+        frame_clock_->worker = true;
+        return true;
+      }
+      FreeLibrary(module);
+    }
+  }
+  return SetTimer(window_, kFrameFallbackTimer, USER_TIMER_MINIMUM, nullptr) != 0;
+}
+
+void CandidateWindow::AdvanceFrame() {
+  if (frame_clock_) {
+    std::lock_guard lock(frame_clock_->mutex);
+    frame_clock_->pending = false;
+  }
+  const bool fading = AdvanceNativeFade();
+  if (width_active_) {
+    AdvanceNativeWidth();  // Presents the new opacity too.
+  } else if (fading) {
+    static_cast<void>(PresentLayeredSurface());
+  }
+  if (width_active_ || fade_active_) return;
+  KillTimer(window_, kFrameFallbackTimer);
+  if (frame_clock_) {
+    std::lock_guard lock(frame_clock_->mutex);
+    frame_clock_->running = false;
+  }
+}
+
 void CandidateWindow::StartNativeFade(float from, float to, UINT duration, bool hide_after) {
   fade_from_ = surface_opacity_ = from;
   fade_to_ = to;
-  fade_started_ = GetTickCount64();
+  fade_started_ = NativeAnimationMilliseconds();
   fade_duration_ = duration;
   hide_after_fade_ = hide_after;
-  fade_active_ = SetTimer(window_, kNativeFadeTimer, 16, nullptr) != 0;
+  fade_active_ = StartFrames();
   if (!fade_active_) {
     surface_opacity_ = to;
     hide_after_fade_ = false;
@@ -1362,26 +1478,25 @@ void CandidateWindow::StartNativeFade(float from, float to, UINT duration, bool 
   static_cast<void>(PresentLayeredSurface());
 }
 
-void CandidateWindow::AdvanceNativeFade() {
+// Returns whether there is a new opacity to present.
+bool CandidateWindow::AdvanceNativeFade() {
   if (!fade_active_) {
-    return;
+    return false;
   }
-  const ULONGLONG elapsed = GetTickCount64() - fade_started_;
-  surface_opacity_ = detail::NativeFadeOpacity(fade_from_, fade_to_,
-                                               static_cast<float>(elapsed),
-                                               static_cast<float>(fade_duration_));
-  if (elapsed >= fade_duration_ || !NativeAnimationsEnabled()) {
-    KillTimer(window_, kNativeFadeTimer);
+  const float elapsed = static_cast<float>(NativeAnimationMilliseconds() - fade_started_);
+  const float duration = static_cast<float>(fade_duration_);
+  surface_opacity_ = detail::NativeFadeOpacity(fade_from_, fade_to_, elapsed, duration);
+  if (elapsed >= duration || !NativeAnimationsEnabled()) {
     fade_active_ = false;
     surface_opacity_ = fade_to_;
     if (hide_after_fade_) {
       hide_after_fade_ = false;
       ShowWindow(window_, SW_HIDE);
       surface_opacity_ = 1.0F;
-      return;
+      return false;
     }
   }
-  static_cast<void>(PresentLayeredSurface());
+  return true;
 }
 
 float CandidateWindow::PresentedContentWidth() const {
@@ -1424,15 +1539,20 @@ void CandidateWindow::AdvanceNativeWidth() {
   if (!width_active_) {
     return;
   }
-  const float elapsed = static_cast<float>(NativeAnimationMilliseconds() - width_started_ms_);
-  if (elapsed >= kNativeWidthDuration || !NativeAnimationsEnabled()) {
-    KillTimer(window_, kNativeWidthTimer);
-    width_active_ = false;
-    width_presented_rectangle_ = width_to_rectangle_;
-  } else {
-    width_presented_rectangle_ = detail::NativeWidthFrame(
-        width_from_rectangle_, width_to_rectangle_, elapsed, kNativeWidthDuration);
-  }
+  const double now = NativeAnimationMilliseconds();
+  const double elapsed = now - width_stepped_ms_;
+  width_stepped_ms_ = now;
+  const double left = width_to_rectangle_.left;
+  const double right = width_to_rectangle_.right;
+  const double time = !NativeAnimationsEnabled()                      ? 0.0
+                      : right - left > width_right_ - width_left_ ? kGrowTime
+                                                                  : kShrinkTime;
+  width_left_ = detail::NativeFollowEdge(width_left_, left, elapsed, time);
+  width_right_ = detail::NativeFollowEdge(width_right_, right, elapsed, time);
+  width_active_ = width_left_ != left || width_right_ != right;
+  width_presented_rectangle_ = width_to_rectangle_;
+  width_presented_rectangle_.left = std::lround(width_left_);
+  width_presented_rectangle_.right = std::lround(width_right_);
   const auto& frame = width_presented_rectangle_;
   SetWindowPos(window_, nullptr, frame.left, frame.top, frame.right - frame.left,
                frame.bottom - frame.top, SWP_NOACTIVATE | SWP_NOZORDER);
@@ -1482,17 +1602,16 @@ LRESULT CandidateWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lpara
         ApplyCaretPosition();
       }
       return 0;
+    case kAnimationFrame:
+      AdvanceFrame();
+      return 0;
     case WM_TIMER:
       if (wparam == kCaretPositionTimer) {
         RequestCaretPosition();
         return 0;
       }
-      if (wparam == kNativeWidthTimer) {
-        AdvanceNativeWidth();
-        return 0;
-      }
-      if (wparam == kNativeFadeTimer) {
-        AdvanceNativeFade();
+      if (wparam == kFrameFallbackTimer) {
+        AdvanceFrame();
         return 0;
       }
       return DefWindowProcW(window_, message, wparam, lparam);
@@ -1522,7 +1641,6 @@ LRESULT CandidateWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lpara
                                   static_cast<LONG>(HIWORD(lparam))};
         if (requested_size.cx > layered_pixel_size_.cx ||
             requested_size.cy != layered_pixel_size_.cy) {
-          DiscardDeviceResources();
           InvalidateRect(window_, nullptr, FALSE);
         }
       } else if (hwnd_render_target_ != nullptr) {
@@ -1535,7 +1653,6 @@ LRESULT CandidateWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lpara
       }
       return 0;
     case WM_DPICHANGED: {
-      KillTimer(window_, kNativeWidthTimer);
       width_active_ = false;
       const UINT dpi =
           std::max<UINT>(LOWORD(wparam), USER_DEFAULT_SCREEN_DPI);
@@ -1659,8 +1776,6 @@ LRESULT CandidateWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lpara
       return 1;
     case WM_NCDESTROY:
       StopCaretPosition();
-      KillTimer(window_, kNativeFadeTimer);
-      KillTimer(window_, kNativeWidthTimer);
       width_active_ = false;
       fade_active_ = false;
       window_ = nullptr;
@@ -1937,7 +2052,7 @@ void CandidateWindow::LoadSurfaceBitmaps() {
 }
 
 bool CandidateWindow::EnsureDeviceResources() {
-  if (render_target_ != nullptr) {
+  if (render_target_ != nullptr && !layered_rendering_enabled_) {
     return true;
   }
 
@@ -1950,8 +2065,19 @@ bool CandidateWindow::EnsureDeviceResources() {
       static_cast<UINT32>(std::max(client.bottom - client.top, 1L));
   const D2D1_SIZE_U size = D2D1::SizeU(width, height);
   if (layered_rendering_enabled_) {
+    if (render_target_ != nullptr && static_cast<LONG>(width) <= layered_pixel_size_.cx &&
+        static_cast<LONG>(height) == layered_pixel_size_.cy) {
+      return true;
+    }
+    // Another size only needs another bitmap behind the same target: brushes,
+    // formats and decoded theme images stay.
+    const bool had_target = render_target_ != nullptr;
     if (!EnsureLayeredSurface(width, height)) {
+      DiscardDeviceResources();
       return false;
+    }
+    if (had_target) {
+      return true;
     }
     render_target_ = dc_render_target_;
   } else {
@@ -2057,71 +2183,66 @@ bool CandidateWindow::EnsureLayeredSurface(UINT32 width, UINT32 height) {
       height > static_cast<UINT32>(std::numeric_limits<LONG>::max())) {
     return false;
   }
-  if (dc_render_target_ != nullptr && layered_memory_dc_ != nullptr &&
-      layered_bitmap_ != nullptr &&
-      layered_pixel_size_.cx == static_cast<LONG>(width) &&
-      layered_pixel_size_.cy == static_cast<LONG>(height)) {
-    const RECT bounds{0, 0, static_cast<LONG>(width),
-                      static_cast<LONG>(height)};
-    return SUCCEEDED(dc_render_target_->BindDC(layered_memory_dc_, &bounds));
+  const SIZE size{static_cast<LONG>(width), static_cast<LONG>(height)};
+  const RECT bounds{0, 0, size.cx, size.cy};
+  if (dc_render_target_ == nullptr) {
+    const float dpi = dpi_scale_ * static_cast<float>(USER_DEFAULT_SCREEN_DPI);
+    // The pixels end up in a small bitmap in memory either way. Software gets
+    // them there sooner, and spares every host a graphics device (about 200 ms
+    // before its first candidates).
+    const D2D1_RENDER_TARGET_PROPERTIES properties = D2D1::RenderTargetProperties(
+        D2D1_RENDER_TARGET_TYPE_SOFTWARE,
+        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
+        dpi, dpi, D2D1_RENDER_TARGET_USAGE_NONE, D2D1_FEATURE_LEVEL_DEFAULT);
+    if (FAILED(d2d_factory_->CreateDCRenderTarget(
+            &properties, dc_render_target_.ReleaseAndGetAddressOf()))) {
+      return false;
+    }
   }
-
-  ReleaseLayeredSurface();
-  layered_memory_dc_ = CreateCompatibleDC(nullptr);
-  if (layered_memory_dc_ == nullptr) {
-    return false;
+  if (layered_memory_dc_ == nullptr || layered_bitmap_ == nullptr ||
+      size.cx > layered_capacity_.cx || size.cy > layered_capacity_.cy) {
+    // Some room to spare, so that typing rarely needs another one.
+    const SIZE capacity{std::max(layered_capacity_.cx, (size.cx + 255) / 256 * 256),
+                        std::max(layered_capacity_.cy, (size.cy + 63) / 64 * 64)};
+    ReleaseLayeredBitmap();
+    layered_memory_dc_ = CreateCompatibleDC(nullptr);
+    if (layered_memory_dc_ == nullptr) {
+      return false;
+    }
+    BITMAPINFO bitmap_info{};
+    bitmap_info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bitmap_info.bmiHeader.biWidth = capacity.cx;
+    bitmap_info.bmiHeader.biHeight = -capacity.cy;
+    bitmap_info.bmiHeader.biPlanes = 1;
+    bitmap_info.bmiHeader.biBitCount = 32;
+    bitmap_info.bmiHeader.biCompression = BI_RGB;
+    void* pixels = nullptr;
+    layered_bitmap_ =
+        CreateDIBSection(layered_memory_dc_, &bitmap_info, DIB_RGB_COLORS, &pixels, nullptr, 0);
+    if (layered_bitmap_ == nullptr || pixels == nullptr) {
+      return false;
+    }
+    layered_previous_bitmap_ = SelectObject(layered_memory_dc_, layered_bitmap_);
+    if (layered_previous_bitmap_ == nullptr || layered_previous_bitmap_ == HGDI_ERROR) {
+      layered_previous_bitmap_ = nullptr;
+      return false;
+    }
+    layered_capacity_ = capacity;
   }
-
-  BITMAPINFO bitmap_info{};
-  bitmap_info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-  bitmap_info.bmiHeader.biWidth = static_cast<LONG>(width);
-  bitmap_info.bmiHeader.biHeight = -static_cast<LONG>(height);
-  bitmap_info.bmiHeader.biPlanes = 1;
-  bitmap_info.bmiHeader.biBitCount = 32;
-  bitmap_info.bmiHeader.biCompression = BI_RGB;
-  void* pixels = nullptr;
-  layered_bitmap_ =
-      CreateDIBSection(layered_memory_dc_, &bitmap_info, DIB_RGB_COLORS,
-                       &pixels, nullptr, 0);
-  if (layered_bitmap_ == nullptr || pixels == nullptr) {
-    ReleaseLayeredSurface();
-    return false;
-  }
-  layered_previous_bitmap_ = SelectObject(layered_memory_dc_, layered_bitmap_);
-  if (layered_previous_bitmap_ == nullptr ||
-      layered_previous_bitmap_ == HGDI_ERROR) {
-    layered_previous_bitmap_ = nullptr;
-    ReleaseLayeredSurface();
-    return false;
-  }
-
-  const float dpi =
-      dpi_scale_ * static_cast<float>(USER_DEFAULT_SCREEN_DPI);
-  const D2D1_RENDER_TARGET_PROPERTIES properties = D2D1::RenderTargetProperties(
-      D2D1_RENDER_TARGET_TYPE_DEFAULT,
-      D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,
-                        D2D1_ALPHA_MODE_PREMULTIPLIED),
-      dpi, dpi, D2D1_RENDER_TARGET_USAGE_NONE,
-      D2D1_FEATURE_LEVEL_DEFAULT);
-  if (FAILED(d2d_factory_->CreateDCRenderTarget(
-          &properties, dc_render_target_.ReleaseAndGetAddressOf()))) {
-    ReleaseLayeredSurface();
-    return false;
-  }
-  const RECT bounds{0, 0, static_cast<LONG>(width),
-                    static_cast<LONG>(height)};
   if (FAILED(dc_render_target_->BindDC(layered_memory_dc_, &bounds))) {
-    ReleaseLayeredSurface();
     return false;
   }
-  layered_pixel_size_ =
-      SIZE{static_cast<LONG>(width), static_cast<LONG>(height)};
+  layered_pixel_size_ = size;
   return true;
 }
 
 void CandidateWindow::ReleaseLayeredSurface() {
   render_target_.Reset();
   dc_render_target_.Reset();
+  ReleaseLayeredBitmap();
+}
+
+void CandidateWindow::ReleaseLayeredBitmap() {
   if (layered_memory_dc_ != nullptr && layered_previous_bitmap_ != nullptr) {
     static_cast<void>(
         SelectObject(layered_memory_dc_, layered_previous_bitmap_));
@@ -2136,6 +2257,7 @@ void CandidateWindow::ReleaseLayeredSurface() {
     layered_memory_dc_ = nullptr;
   }
   layered_pixel_size_ = {};
+  layered_capacity_ = {};
 }
 
 bool CandidateWindow::PresentLayeredSurface() {

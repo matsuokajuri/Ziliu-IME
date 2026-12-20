@@ -21,6 +21,7 @@ struct CandidateWindowTestAccess {
   static void Complete(CandidateWindow& window, const std::optional<RECT>& caret) {
     window.PresentAtCaret(caret);
   }
+  static void PresentEarly(CandidateWindow& window) { window.PresentBeforeCaretReply(); }
   static void SetTheme(CandidateWindow& window, const core::ThemeManifest& manifest,
                        const std::filesystem::path& directory) {
     window.DiscardDeviceResources();
@@ -166,6 +167,9 @@ struct CandidateWindowTestAccess {
   static std::string ThemeId(const CandidateWindow& window) {
     return window.theme_manifest_.id;
   }
+  static LONG TargetWidth(const CandidateWindow& window) {
+    return window.width_to_rectangle_.right - window.width_to_rectangle_.left;
+  }
   static float PresentedWidth(const CandidateWindow& window) {
     return window.PresentedContentWidth();
   }
@@ -219,6 +223,7 @@ struct CandidateWindowTestAccess {
     ComPtr<IWICStream> stream;
     ComPtr<IWICBitmapEncoder> encoder;
     ComPtr<IWICBitmapFrameEncode> frame;
+    WICRect used{0, 0, window.layered_pixel_size_.cx, window.layered_pixel_size_.cy};
     if (!window.layered_bitmap_ ||
         FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
                                 IID_PPV_ARGS(&factory))) ||
@@ -230,7 +235,7 @@ struct CandidateWindowTestAccess {
         FAILED(encoder->Initialize(stream.Get(), WICBitmapEncoderNoCache)) ||
         FAILED(encoder->CreateNewFrame(&frame, nullptr)) ||
         FAILED(frame->Initialize(nullptr)) ||
-        FAILED(frame->WriteSource(bitmap.Get(), nullptr)) ||
+        FAILED(frame->WriteSource(bitmap.Get(), &used)) ||
         FAILED(frame->Commit()) || FAILED(encoder->Commit())) {
       return false;
     }
@@ -263,7 +268,7 @@ LRESULT CALLBACK MeasureAnimationFrame(HWND window, UINT message, WPARAM wparam,
     GetWindowRect(window, &position);
     presented_positions.push_back({position.left, position.top});
   }
-  const bool measure = measure_frames && message == WM_TIMER && wparam == 0x5A02;
+  const bool measure = measure_frames && message == WM_APP + 0x272;
   const double started = measure ? PreciseMilliseconds() : 0.0;
   const auto result = CallWindowProcW(original_window_procedure, window, message, wparam, lparam);
   if (measure) {
@@ -329,6 +334,22 @@ LONG WindowWidth(HWND window) {
   RECT bounds{};
   Expect(GetWindowRect(window, &bounds) != FALSE, "read popup rectangle");
   return bounds.right - bounds.left;
+}
+
+// Pumps until `value` first changes, which is the first frame of an animation
+// however late the machine delivers it.
+template <typename Value>
+void PumpUntilChange(Value value) {
+  const auto first = value();
+  const auto started = GetTickCount64();
+  while (value() == first && GetTickCount64() - started < 1000) {
+    MSG message{};
+    if (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
+      DispatchMessageW(&message);
+    } else {
+      Sleep(1);
+    }
+  }
 }
 
 std::vector<std::byte> MakeTinyPng() {
@@ -402,9 +423,13 @@ void CheckRealWidthAnimation() {
     if (enabled) {
       Expect(WindowWidth(window) == narrow_width, "new content must not snap the popup width");
     }
-    PumpFor(60);
+    if (enabled) {
+      Expect(GetUpdateRect(window, nullptr, FALSE) == FALSE,
+             "new candidates are painted at once, not behind waiting input");
+      PumpUntilChange([&] { return WindowWidth(window); });
+    }
     const LONG intermediate_width = WindowWidth(window);
-    // An identical snapshot must preserve the running transition's deadline.
+    // An identical snapshot must not delay the running transition.
     popup.Show(wide, caret, settings, 0);
     PumpFor(150);
     measure_frames = false;
@@ -416,7 +441,7 @@ void CheckRealWidthAnimation() {
              "real layered HWND must pass through an intermediate width after painting");
       popup.Show(narrow, caret, settings, 0);
       Expect(WindowWidth(window) == wide_width, "shrinking starts without a jump");
-      PumpFor(60);
+      PumpUntilChange([&] { return WindowWidth(window); });
       const LONG shrinking_width = WindowWidth(window);
       Expect(narrow_width < shrinking_width && shrinking_width < wide_width, "shrinking is visible");
       popup.Show(wide, caret, settings, 0);
@@ -482,6 +507,25 @@ void CheckRealWidthAnimation() {
     PumpFor(200);
     GetWindowRect(window, &fallback);
     Expect(fallback.top == bottom.top, "a newly available caret replaces fallback exactly once");
+    // Where the host's own rectangle was right, the next word does not wait.
+    const RECT near_bottom{90, 500, 91, 520};
+    popup.Hide();
+    PumpFor(150);
+    Access::Queue(popup, narrow, near_bottom, settings);
+    Access::PresentEarly(popup);
+    Expect(!IsWindowVisible(window), "a host rectangle that was wrong is not shown early");
+    Access::Complete(popup, actual_bottom);
+    popup.Hide();
+    PumpFor(150);
+    Access::Queue(popup, narrow, near_bottom, settings);
+    Access::PresentEarly(popup);
+    Expect(IsWindowVisible(window) != FALSE, "a host rectangle that was right is shown at once");
+    Access::Complete(popup, RECT{100, 40, 102, 60});
+    popup.Hide();
+    PumpFor(150);
+    Access::Queue(popup, narrow, near_bottom, settings);
+    Access::PresentEarly(popup);
+    Expect(!IsWindowVisible(window), "trust ends with the first wrong rectangle");
     std::cout << "Anchor arbitration PASS: 24 content updates, timeout, first-show, hide and fallback; "
               << presented_positions.size() << " HWND moves checked\n";
     popup.Hide();
@@ -549,7 +593,7 @@ void CheckRealWidthAnimation() {
     Expect(Access::SetMemoryAnimationBitmaps(popup),
            "bind synthetic alpha background and right-edge overlay to the animation surface");
     ID2D1Bitmap* const animation_background = Access::BackgroundIdentity(popup);
-    PumpFor(60);
+    if (enabled) PumpUntilChange([&] { return WindowWidth(window); });
     const LONG custom_intermediate_width = WindowWidth(window);
     if (enabled) {
       Expect(custom_narrow_width < custom_intermediate_width,
@@ -565,11 +609,21 @@ void CheckRealWidthAnimation() {
            "custom intermediate frame preserves source alpha and right-edge overlay anchoring");
     PumpFor(180);
     const LONG custom_wide_width = WindowWidth(window);
+    auto wider = wide;
+    wider.candidates[1].text = L"and a second long candidate that needs a larger bitmap";
+    popup.Show(wider, caret, settings, 0);
+    PumpFor(180);
+    Expect(WindowWidth(window) > custom_wide_width &&
+               Access::BackgroundIdentity(popup) == animation_background &&
+               Access::CheckAnimatedSurface(popup),
+           "a window that outgrows its bitmap keeps the decoded theme images");
+    popup.Show(wide, caret, settings, 0);
+    PumpFor(220);
     Expect(custom_wide_width > custom_narrow_width,
            "custom animation fixture produces genuinely different endpoint widths");
     popup.Show(narrow, caret, settings, 0);
     if (enabled) {
-      PumpFor(60);
+      PumpUntilChange([&] { return WindowWidth(window); });
       const LONG custom_shrinking_width = WindowWidth(window);
       Expect(custom_narrow_width < custom_shrinking_width &&
                  custom_shrinking_width < custom_wide_width,
@@ -592,15 +646,15 @@ void CheckRealWidthAnimation() {
            "custom shrink endpoint retains cached alpha artwork and current right-edge anchoring");
     popup.Hide();
     if (enabled) {
-      PumpFor(45);
+      PumpUntilChange([&] { return Access::SurfaceOpacity(popup); });
       Expect(IsWindowVisible(window) && Access::SurfaceOpacity(popup) > 0.0F &&
                  Access::SurfaceOpacity(popup) < 1.0F,
-             "custom hide uses the default 80ms fade instead of snapping");
+             "custom hide uses the default fade instead of snapping");
       const float hiding_opacity = Access::SurfaceOpacity(popup);
       popup.Show(narrow, caret, settings, 0);
       Expect(Access::SurfaceOpacity(popup) == hiding_opacity,
              "custom hide reversal starts at the currently presented opacity");
-      PumpFor(60);
+      PumpUntilChange([&] { return Access::SurfaceOpacity(popup); });
       Expect(Access::SurfaceOpacity(popup) > hiding_opacity &&
                  Access::SurfaceOpacity(popup) < 1.0F,
              "custom input reverses an in-flight hide fade without an opacity jump");
@@ -613,9 +667,9 @@ void CheckRealWidthAnimation() {
     Expect(!IsWindowVisible(window), "custom fade-out reaches the hidden endpoint");
     popup.Show(narrow, caret, settings, 0);
     if (enabled) {
-      PumpFor(50);
+      PumpUntilChange([&] { return Access::SurfaceOpacity(popup); });
       Expect(Access::SurfaceOpacity(popup) > 0.0F && Access::SurfaceOpacity(popup) < 1.0F,
-             "custom first show uses the default 110ms fade");
+             "custom first show uses the default fade");
     }
     PumpFor(160);
     Expect(Access::SurfaceOpacity(popup) == 1.0F,
@@ -685,8 +739,8 @@ void CheckRealWidthAnimation() {
     Expect(Access::SetMemoryAnimationBitmaps(popup),
            "bind synthetic V1 background with Windows theme scaling disabled");
     ID2D1Bitmap* const v1_background = Access::BackgroundIdentity(popup);
-    PumpFor(60);
     if (enabled) {
+      PumpUntilChange([&] { return WindowWidth(window); });
       Expect(custom_v1_narrow_width < WindowWidth(window),
              "real custom V1 exposes an intermediate width");
       Expect(Access::BackgroundIdentity(popup) == v1_background,
@@ -822,13 +876,116 @@ int CaptureSsfH1(const std::filesystem::path& source, const std::filesystem::pat
   return EXIT_SUCCESS;
 }
 
+// Diagnostic: types at a steady pace on a private desktop and reports, per key,
+// how long the update holds the host's thread and how long until every candidate
+// is uncovered. Takes an installed theme id, or uses the native theme.
+int MeasureTyping(const std::string& theme_id, DWORD key_interval,
+                  const std::filesystem::path& picture) {
+  std::thread render([&] {
+    HDESK original = GetThreadDesktop(GetCurrentThreadId());
+    const std::wstring name = L"ZiliuTyping-" + std::to_wstring(GetCurrentProcessId());
+    HDESK isolated = CreateDesktopW(name.c_str(), nullptr, nullptr, 0, GENERIC_ALL, nullptr);
+    Expect(isolated && SetThreadDesktop(isolated), "private typing desktop");
+    Expect(SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)), "typing COM");
+    HWND owner = CreateHiddenOwner();
+    {
+      ziliu::ui::CandidateWindow popup;
+      Expect(popup.Create(owner), "create typing popup");
+      HWND window = FindWindowW(L"Ziliu.CandidateWindow.v1", nullptr);
+      original_window_procedure = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(
+          window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(MeasureAnimationFrame)));
+      measure_frames = true;
+      ziliu::core::Settings settings;
+      settings.theme_mode = ziliu::core::ThemeMode::kLight;
+      settings.active_theme_id = theme_id;
+      settings.candidate_count = 7;
+      settings.candidate_layout = ziliu::core::CandidateLayout::kHorizontal;
+      settings.custom_candidate_fonts = true;
+      settings.candidate_chinese_font_family = "Source Han Sans SC";
+      settings.candidate_english_font_family = "Segoe UI Variable Text";
+      settings.custom_candidate_font_size = true;
+      settings.candidate_font_size = 17;
+      settings.custom_theme_scale_with_windows = false;
+      const std::wstring letters = L"houxuankuangdonghua";
+      std::vector<double> update, uncovered, frames;
+      for (int word = 0; word < 4; ++word) {
+        for (std::size_t key = 1; key <= letters.size(); ++key) {
+          ziliu::core::CompositionSnapshot snapshot;
+          snapshot.preedit = letters.substr(0, key);
+          // Rime's first candidates get longer with the input, the rest do not.
+          for (std::size_t index = 0; index < 7; ++index) {
+            const std::size_t length = 1 + (index < 2 ? key / 3 : (key * 5 + index * 3) % 4);
+            snapshot.candidates.push_back({std::wstring(length, L'候'), L"", 1.0});
+          }
+          const LONG left = 300 + static_cast<LONG>(key) * 9;
+          const double started = PreciseMilliseconds();
+          popup.Show(snapshot, RECT{left, 300, left + 1, 320}, settings, 0);
+          const double returned = PreciseMilliseconds();
+          update.push_back(returned - started);
+          double shown = -1.0;
+          double last_frame = returned;
+          LONG last_width = WindowWidth(window);
+          while (PreciseMilliseconds() - started < key_interval) {
+            MSG message{};
+            while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&message);
+            const double now = PreciseMilliseconds();
+            const LONG width = WindowWidth(window);
+            if (width != last_width) {
+              frames.push_back(now - last_frame);
+              last_frame = now;
+              last_width = width;
+            }
+            if (shown < 0.0 && width + 2 >= ziliu::ui::CandidateWindowTestAccess::TargetWidth(popup) &&
+                GetUpdateRect(window, nullptr, FALSE) == FALSE) {
+              shown = now - started;
+            }
+            MsgWaitForMultipleObjects(0, nullptr, FALSE, 1, QS_ALLINPUT);
+          }
+          uncovered.push_back(shown < 0.0 ? 1e9 : shown);
+          if (!picture.empty() && word == 3 && key == letters.size()) {
+            Expect(ziliu::ui::CandidateWindowTestAccess::SavePng(popup, picture), "write the last state");
+          }
+        }
+        popup.Hide();
+        PumpFor(key_interval);
+      }
+      const auto report = [](const char* label, std::vector<double> values) {
+        std::sort(values.begin(), values.end());
+        const auto never = std::count(values.begin(), values.end(), 1e9);
+        std::cout << label << " n=" << values.size();
+        if (!values.empty()) {
+          std::cout << " median=" << values[values.size() / 2] << " p90=" << values[values.size() * 9 / 10]
+                    << " max=" << values.back();
+        }
+        std::cout << " never=" << never << '\n';
+      };
+      report("update_ms   ", update);
+      report("uncovered_ms", uncovered);
+      report("frame_gap_ms", frames);
+      std::vector<double> work;
+      for (const auto& frame : animation_frames) work.push_back(frame.work_ms);
+      report("frame_work_ms", work);
+    }
+    DestroyWindow(owner);
+    CoUninitialize();
+    Expect(SetThreadDesktop(original) && CloseDesktop(isolated), "release typing desktop");
+  });
+  render.join();
+  return EXIT_SUCCESS;
+}
+
 int main(int argc, char* argv[]) {
+  if (argc >= 3 && std::string_view(argv[1]) == "--typing") {
+    return MeasureTyping(argc > 3 ? argv[3] : std::string(ziliu::core::kDefaultThemeId),
+                         static_cast<DWORD>(std::strtoul(argv[2], nullptr, 10)),
+                         argc > 4 ? argv[4] : "");
+  }
   using Access = ziliu::ui::CandidateWindowTestAccess;
   if (argc == 4 && std::string_view(argv[1]) == "--capture-ssf-h1") {
     return CaptureSsfH1(argv[2], argv[3]);
   }
   if (argc != 1) {
-    std::cerr << "Usage: ziliu_ui_preview_window_tests [--capture-ssf-h1 source-dir output.png]\n";
+    std::cerr << "Usage: ziliu_ui_preview_window_tests [--capture-ssf-h1 source-dir output.png | --typing key-ms [theme-id [output.png]]]\n";
     return EXIT_FAILURE;
   }
   Expect(SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)), "initialize COM");

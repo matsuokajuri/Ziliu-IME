@@ -100,31 +100,36 @@ int main() {
                               std::pair{RECT{500, 0, 800, 80}, RECT{100, 0, 800, 80}}}) {
       const auto& from = edges.first;
       const auto& to = edges.second;
-      const auto first = NativeWidthFrame(from, to, 0, 180);
-      const auto middle = NativeWidthFrame(from, to, 90, 180);
-      const auto last = NativeWidthFrame(from, to, 180, 180);
-      Expect(EqualRect(&first, &from) && EqualRect(&last, &to), "resize has exact physical endpoints");
-      Expect(middle.right - middle.left == 500, "resize presents a real intermediate width");
-      const auto reversed = NativeWidthFrame(middle, from, 0, 180);
-      Expect(EqualRect(&middle, &reversed), "interrupted resize does not jump on reversal");
-      LONG previous_width = 300;
-      LONG previous_shrinking_width = 700;
-      for (int elapsed = 0; elapsed <= 200; ++elapsed) {
-        const auto frame = NativeWidthFrame(from, to, static_cast<float>(elapsed), 180);
-        Expect(frame.right - frame.left >= previous_width && frame.right <= 800 && frame.left >= 100,
-               "width grows monotonically within the work area");
-        previous_width = frame.right - frame.left;
-        const auto shrinking = NativeWidthFrame(to, from, static_cast<float>(elapsed), 180);
-        const LONG shrinking_width = shrinking.right - shrinking.left;
-        Expect(shrinking_width <= previous_shrinking_width && shrinking_width >= 300 &&
-                   shrinking.left >= 100 && shrinking.right <= 800,
-               "shrinking is monotonic within the work area despite pixel rounding");
-        previous_shrinking_width = shrinking_width;
+      // Typing: a new target every 30 ms, with a frame every 8 ms.
+      double left = from.left;
+      double right = from.right;
+      for (int key = 0; key < 6; ++key) {
+        const RECT& target = key % 2 == 0 ? to : from;
+        Expect(NativeFollowEdge(right, target.right, 0, 12) == right || right == target.right,
+               "a new target does not make the window jump");
+        const double gap = std::abs(target.right - right) + std::abs(target.left - left);
+        for (int frame = 0; frame < 4; ++frame) {
+          const double previous_left = left;
+          const double previous_right = right;
+          left = NativeFollowEdge(left, target.left, 8, 12);
+          right = NativeFollowEdge(right, target.right, 8, 12);
+          Expect(left >= 100 && right <= 800, "both edges stay inside the work area");
+          Expect(std::abs(target.right - right) <= std::abs(target.right - previous_right) &&
+                     std::abs(target.left - left) <= std::abs(target.left - previous_left),
+                 "every frame comes closer, without overshoot");
+        }
+        Expect(std::abs(target.right - right) + std::abs(target.left - left) <= gap * 0.1,
+               "most of the way is done before the next key");
       }
-      const auto shrunk = NativeWidthFrame(to, from, 180, 180);
-      Expect(EqualRect(&shrunk, &from), "shrinking reaches its exact endpoint");
-      const auto disabled = NativeWidthFrame(from, to, 0, 0);
-      Expect(EqualRect(&disabled, &to), "disabled resize snaps to the final geometry");
+      for (int frame = 0; frame < 20; ++frame) {
+        left = NativeFollowEdge(left, to.left, 8, 12);
+        right = NativeFollowEdge(right, to.right, 8, 12);
+      }
+      Expect(left == to.left && right == to.right, "the window arrives exactly");
+      Expect(NativeFollowEdge(from.right, to.right, 0, 0) == to.right, "disabled motion snaps");
+      Expect(std::abs(NativeFollowEdge(NativeFollowEdge(300, 700, 5, 12), 700, 7, 12) -
+                      NativeFollowEdge(300, 700, 12, 12)) < 0.001,
+             "the speed does not depend on the frame rate");
     }
     Expect(NativeFadeOpacity(0, 1, 0, 110) == 0 && NativeFadeOpacity(0, 1, 110, 110) == 1,
            "appearance fade has exact endpoints");

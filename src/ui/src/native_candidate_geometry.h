@@ -67,19 +67,19 @@ inline float NativeCandidateRowHeight(float ink_height, float layout_scale) {
 
 inline float NativeFadeOpacity(float from, float to, float elapsed, float duration) {
   const float t = duration <= 0.0F ? 1.0F : std::clamp(elapsed / duration, 0.0F, 1.0F);
-  const float eased = t * t * (3.0F - 2.0F * t);
+  // Fast first, so that a new window is readable at once.
+  const float eased = 1.0F - (1.0F - t) * (1.0F - t) * (1.0F - t);
   return std::clamp(from + (to - from) * eased, 0.0F, 1.0F);
 }
 
-// Interpolate physical window edges, never glyphs or their advances. Interpolating
-// both edges also keeps a right-edge-constrained popup inside its work area.
-inline RECT NativeWidthFrame(const RECT& from, const RECT& to, float elapsed, float duration) {
-  const float progress = NativeFadeOpacity(0.0F, 1.0F, elapsed, duration);
-  const auto edge = [progress](LONG first, LONG last) {
-    return static_cast<LONG>(std::lround(static_cast<double>(first) +
-        (static_cast<double>(last) - first) * progress));
-  };
-  return RECT{edge(from.left, to.left), to.top, edge(from.right, to.right), to.bottom};
+// One step of a window edge towards its target: the same share of what is left
+// in the same time. It has no start of its own, so a new target on every key
+// neither restarts nor delays it. Snaps to the target within half a pixel.
+inline double NativeFollowEdge(double current, double target, double elapsed_ms, double time_ms) {
+  const double next = time_ms <= 0.0 ? target
+                                     : target + (current - target) *
+                                                    std::exp(-std::max(elapsed_ms, 0.0) / time_ms);
+  return std::abs(target - next) < 0.5 ? target : next;
 }
 
 // Each corner is a cubic Bezier with both controls at the rectangle corner.
