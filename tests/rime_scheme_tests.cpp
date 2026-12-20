@@ -98,6 +98,39 @@ int main(int argc, char** argv) {
       }
       Expect(First(*engine, L"d") == L"的", "single letters keep their first candidate");
     }
+    engine->SetChineseCandidatesOnly(false);
+    // Symbols and emoji by pinyin: fifth or later, with the words before them kept.
+    const struct {
+      const wchar_t* keys;
+      const wchar_t* symbol;
+    } symbols[] = {{L"pai", L"π"},      {L"genhao", L"√"},  {L"zhengfu", L"±"},
+                   {L"jifen", L"∫"},    {L"oumu", L"Ω"},    {L"jiantou", L"→"},
+                   {L"xiaoku", L"😂"},  {L"ganga", L"😅"},  {L"jiantouh", nullptr},
+                   {L"liuh", L"😅"},    {L"women", nullptr}};
+    const auto is_symbol = [](const std::wstring& text) {
+      return std::ranges::none_of(text, [](wchar_t c) {
+        return (c >= 0x3400 && c <= 0x9FFF) || (c < 0x80 && c != L' ');
+      });
+    };
+    for (const bool traditional : {false, true}) {
+      engine->SetTraditional(traditional);
+      for (const auto& entry : symbols) {
+        static_cast<void>(First(*engine, entry.keys));
+        const auto shown = engine->Snapshot().candidates;
+        for (std::size_t index = 0; index < shown.size() && index < 4; ++index) {
+          Expect(!is_symbol(shown[index].text), "the first four places hold no symbol");
+        }
+        if (entry.symbol != nullptr) {
+          Expect(shown.size() > 4 && shown[4].text == entry.symbol,
+                 "the symbol is the fifth candidate");
+        }
+      }
+    }
+    engine->SetTraditional(false);
+    static_cast<void>(First(*engine, L"pai"));
+    Expect(engine->Select(4).commit == L"π" && engine->Snapshot().preedit.empty(),
+           "a symbol is committed like any candidate");
+    engine->SetChineseCandidatesOnly(true);
     Expect(First(*engine, L"nihaoo") != L"<declined>" && engine->Backspace() &&
                engine->Snapshot().candidates.front().text == L"你好",
            "Backspace removes one letter");

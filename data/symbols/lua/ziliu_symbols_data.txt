@@ -1,0 +1,377 @@
+# 字流：用拼音打特殊符号和表情。每行：拼音（音节间空格）<Tab>词<Tab>符号（空格分隔）。
+# 按拼音查，和词库里有没有这个词无关；同音的几行按先后合并。这里没有的常用表情由方案自带的
+# opencc/emoji.txt 按候选词补上。修改后重新部署即可，见 docs/RIME-SCHEMES.md。
+
+# 数学
+pai	派	π
+yuan zhou lv	圆周率	π
+gen hao	根号	√
+kai fang	开方	√
+ping fang gen	平方根	√
+li fang gen	立方根	∛
+zheng fu	正负	±
+zheng fu hao	正负号	±
+jia hao	加号	＋
+jian hao	减号	－
+cheng hao	乘号	×
+cheng yi	乘以	×
+chu hao	除号	÷
+chu yi	除以	÷
+deng hao	等号	＝
+deng yu	等于	＝
+bu deng	不等	≠
+bu deng hao	不等号	≠
+bu deng yu	不等于	≠
+yue deng	约等	≈
+yue deng yu	约等于	≈
+yue deng hao	约等号	≈
+heng deng	恒等	≡
+heng deng yu	恒等于	≡
+da yu	大于	＞
+xiao yu	小于	＜
+da yu deng yu	大于等于	≥
+xiao yu deng yu	小于等于	≤
+da deng yu	大等于	≥
+xiao deng yu	小等于	≤
+yuan da yu	远大于	≫
+yuan xiao yu	远小于	≪
+wu qiong	无穷	∞
+wu qiong da	无穷大	∞
+wu xian da	无限大	∞
+ji fen	积分	∫
+er chong ji fen	二重积分	∬
+san chong ji fen	三重积分	∭
+qu xian ji fen	曲线积分	∮
+wei fen	微分	∂ ∇
+pian dao	偏导	∂
+pian wei fen	偏微分	∂
+ti du	梯度	∇
+qiu he	求和	∑
+lian jia	连加	∑
+lian cheng	连乘	∏
+qiu ji	求积	∏
+zeng liang	增量	∆
+yin wei	因为	∵
+suo yi	所以	∴
+shu yu	属于	∈
+bu shu yu	不属于	∉
+bao han	包含	⊃ ⊇
+bao han yu	包含于	⊂ ⊆
+zi ji	子集	⊆ ⊂
+zhen zi ji	真子集	⊊
+jiao ji	交集	∩
+bing ji	并集	∪
+kong ji	空集	∅
+ren yi	任意	∀
+cun zai	存在	∃
+luo ji yu	逻辑与	∧
+luo ji huo	逻辑或	∨
+luo ji fei	逻辑非	¬
+yi huo	异或	⊕
+tui chu	推出	⇒
+deng jia	等价	⇔
+jiao du	角度	∠ °
+zhi jiao	直角	∟ ⊾
+chui zhi	垂直	⊥
+ping xing	平行	∥
+san jiao xing	三角形	△ ▲
+quan deng	全等	≌
+xiang si	相似	∽
+zheng bi	正比	∝
+zheng bi yu	正比于	∝
+ping fang	平方	²
+li fang	立方	³
+ci fang	次方	ⁿ
+er fen zhi yi	二分之一	½
+san fen zhi yi	三分之一	⅓
+san fen zhi er	三分之二	⅔
+si fen zhi yi	四分之一	¼
+si fen zhi san	四分之三	¾
+bai fen hao	百分号	％
+bai fen bi	百分比	％
+qian fen hao	千分号	‰
+qian fen bi	千分比	‰
+wan fen hao	万分号	‱
+
+# 单位
+ou mu	欧姆	Ω
+zhao ou	兆欧	MΩ ㏁
+qian ou	千欧	kΩ ㏀
+du	度	°
+she shi du	摄氏度	℃
+she shi	摄氏	℃
+hua shi du	华氏度	℉
+hua shi	华氏	℉
+wei mi	微米	μm ㎛
+na mi	纳米	㎚
+hao mi	毫米	㎜
+li mi	厘米	㎝
+qian mi	千米	㎞
+gong li	公里	㎞
+ping fang mi	平方米	㎡
+ping mi	平米	㎡
+li fang mi	立方米	㎥
+ping fang li mi	平方厘米	㎠
+li fang li mi	立方厘米	㎤
+ping fang qian mi	平方千米	㎢
+ping fang gong li	平方公里	㎢
+hao sheng	毫升	㎖
+hao ke	毫克	㎎
+wei ke	微克	μg ㎍
+qian ke	千克	㎏
+gong jin	公斤	㎏
+wei miao	微秒	μs ㎲
+hao miao	毫秒	㎳
+na miao	纳秒	㎱
+zhao he	兆赫	㎒
+ji he zi	吉赫兹	㎓
+fen bei	分贝	㏈
+ai	爱	❤️
+ai	埃	Å
+
+# 希腊字母
+a er fa	阿尔法	α
+bei ta	贝塔	β
+ga ma	伽马	γ Γ
+jia ma	伽马	γ Γ
+de er ta	德尔塔	δ Δ
+ai pu xi long	艾普西龙	ε
+yi pu xi long	伊普西龙	ε
+xi ta	西塔	θ Θ
+lan bu da	兰布达	λ Λ
+lan mu da	兰姆达	λ Λ
+miu	缪	μ
+rou	柔	ρ
+xi ge ma	西格玛	σ Σ
+tao	陶	τ
+fei	斐	φ Φ
+pu sai	普赛	ψ Ψ
+pu xi	普西	ψ Ψ
+ou mi ga	欧米伽	ω Ω
+ou mi jia	欧米伽	ω Ω
+xi la zi mu	希腊字母	α β γ δ θ λ
+
+# 箭头
+jian tou	箭头	→ ← ↑ ↓
+you jian tou	右箭头	→ ⇒
+xiang you	向右	→
+zuo jian tou	左箭头	← ⇐
+xiang zuo	向左	←
+shang jian tou	上箭头	↑ ⇑
+xiang shang	向上	↑
+xia jian tou	下箭头	↓ ⇓
+xiang xia	向下	↓
+shuang jian tou	双箭头	↔ ⇔
+shuang xiang jian tou	双向箭头	↔ ⇔
+zuo you jian tou	左右箭头	↔ ⇔
+shang xia jian tou	上下箭头	↕
+hui che	回车	↵
+xun huan	循环	↻ 🔄
+
+# 标记与图形
+dui gou	对勾	✓ ✔ ☑
+gou xuan	勾选	☑ ✓
+da gou	打勾	✓ ✔
+zheng que	正确	✓ ✅
+cha hao	叉号	✗ ✘ ×
+da cha	打叉	✗ ✘
+cuo wu	错误	✗ ❌
+fang kuang	方框	□ ☐ ■
+fang kuai	方块	■ □
+yuan quan	圆圈	○ ●
+yuan dian	圆点	● •
+zhong dian hao	中点号	·
+jian ge hao	间隔号	·
+xiang mu fu hao	项目符号	•
+ling xing	菱形	◇ ◆
+wu jiao xing	五角星	★ ☆
+xing xing	星星	★ ☆ ⭐
+xing hao	星号	＊ ※
+shi xin xing	实心星	★
+kong xin xing	空心星	☆
+san jiao	三角	△ ▲ ▼
+can kao fu hao	参考符号	※
+mi zi hao	米字号	※
+jing hao	井号	＃
+bian hao	编号	№
+xu hao	序号	№ ① ② ③
+sheng lue hao	省略号	……
+sheng lve hao	省略号	……
+po zhe hao	破折号	——
+bo lang hao	波浪号	～
+bo lang xian	波浪线	～
+shu ming hao	书名号	《》 〈〉
+fang kuo hao	方括号	【】 ［］
+da kuo hao	大括号	｛｝
+zhi jiao yin hao	直角引号	「」 『』
+dan yin hao	单引号	‘’
+shuang yin hao	双引号	“”
+zhang jie	章节	§
+zhang jie hao	章节号	§
+duan luo	段落	¶
+duan luo hao	段落号	¶
+yin yue	音乐	♪ ♫ 🎵
+yin fu	音符	♪ ♫ ♩
+sheng hao	升号	♯
+jiang hao	降号	♭
+xiong xing	雄性	♂
+ci xing	雌性	♀
+nan xing	男性	♂
+nv xing	女性	♀
+tai ji	太极	☯
+fu she	辐射	☢
+sheng hua	生化	☣
+ku lou	骷髅	☠ 💀
+shan dian	闪电	⚡
+lei dian	雷电	⚡
+jing gao	警告	⚠️
+zhu yi	注意	⚠️
+jin zhi	禁止	🚫 ⛔
+chi lun	齿轮	⚙️
+xue hua	雪花	❄️ ❅
+hei tao	黑桃	♠
+hong tao	红桃	♥
+hong xin	红心	♥ ❤️
+mei hua	梅花	♣
+fang pian	方片	♦
+ban quan	版权	©
+ban quan suo you	版权所有	©
+shang biao	商标	™ ®
+zhu ce shang biao	注册商标	®
+
+# 货币
+ren min bi	人民币	¥
+mei yuan	美元	$
+ou yuan	欧元	€
+ying bang	英镑	£
+ri yuan	日元	¥
+han yuan	韩元	₩
+tai zhu	泰铢	฿
+lu bu	卢布	₽
+lu bi	卢比	₹
+bi te bi	比特币	₿
+mei fen	美分	¢
+
+# 表情（方案词表没有的，或想固定首选的）
+xiao ku	笑哭	😂 🤣
+ku xiao	哭笑	😂
+ku xiao bu de	哭笑不得	😂
+gan ga	尴尬	😅 😓
+da xiao	大笑	😄 😆
+wei xiao	微笑	🙂 😊
+kai xin	开心	😄 😊
+gao xing	高兴	😄
+tou xiao	偷笑	🤭
+huai xiao	坏笑	😏
+wu zui xiao	捂嘴笑	🤭
+wu lian	捂脸	🤦 😂
+han yan	汗颜	😓
+liu han	流汗	😅 😓
+liu lei	流泪	😭 😢
+da ku	大哭	😭
+ku qi	哭泣	😭 😢
+wei qu	委屈	🥺 😢
+ke lian	可怜	🥺
+sheng qi	生气	😠 😡
+fen nu	愤怒	😡 🤬
+wu yu	无语	😑 🙄
+fan bai yan	翻白眼	🙄
+bai yan	白眼	🙄
+si kao	思考	🤔
+yi huo	疑惑	🤔
+wen hao lian	问号脸	🤔
+chi jing	吃惊	😲 😮
+jing ya	惊讶	😲
+zhen jing	震惊	😱 😨
+kong ju	恐惧	😱
+hai pa	害怕	😨 😱
+hai xiu	害羞	😳 ☺️
+lian hong	脸红	😳 ☺️
+de yi	得意	😎 😏
+mo jing	墨镜	😎
+zhuang ku	装酷	😎
+ku	酷	😎
+fei wen	飞吻	😘
+qin qin	亲亲	😘 😙
+se mi mi	色眯眯	😍
+hua chi	花痴	😍
+xing xing yan	星星眼	🤩
+ai xin	爱心	❤️ 💕
+xin sui	心碎	💔
+bi xin	比心	🫰 🫶
+yong bao	拥抱	🤗 🫂
+bao bao	抱抱	🤗 🫂
+tiao pi	调皮	😜 😝
+tu she tou	吐舌头	😜 😛
+zha yan	眨眼	😉
+shui jiao	睡觉	😴 💤
+kun	困	😪 🥱
+da ha qian	打哈欠	🥱
+sheng bing	生病	🤒 😷
+kou zhao	口罩	😷
+fa shao	发烧	🤒
+tou yun	头晕	😵 😵‍💫
+ou tu	呕吐	🤮 🤢
+e xin	恶心	🤢 🤮
+bi zui	闭嘴	🤐 🤫
+bao zha	爆炸	💥 🤯
+lie kai	裂开	🫠
+rong hua	融化	🫠
+jing li	敬礼	🫡
+xiao chou	小丑	🤡
+e mo	恶魔	😈 👿
+you ling	幽灵	👻
+wai xing ren	外星人	👽
+ji qi ren	机器人	🤖
+bian bian	便便	💩
+da bian	大便	💩
+dian zan	点赞	👍
+zan	赞	👍
+cha ping	差评	👎
+gu zhang	鼓掌	👏
+pai shou	拍手	👏
+ok	好的	👌 🆗
+hao de	好的	👌
+jia you	加油	💪 ✊
+ji rou	肌肉	💪
+wo shou	握手	🤝
+bao quan	抱拳	🙏
+shuang shou he shi	双手合十	🙏
+he shi	合十	🙏
+bai tuo	拜托	🙏
+xie xie	谢谢	🙏
+zai jian	再见	👋
+hui shou	挥手	👋
+quan tou	拳头	👊 ✊
+sheng li	胜利	✌️
+zhong zhi	中指	🖕
+dan shen gou	单身狗	🐶
+chi gua	吃瓜	🍉 👀
+yan jing	眼睛	👀 👁️
+huo	火	🔥
+huo yan	火焰	🔥
+li wu	礼物	🎁
+dan gao	蛋糕	🎂 🍰
+qing zhu	庆祝	🎉 🎊
+sa hua	撒花	🎉 🌸
+yan hua	烟花	🎆 🎇
+hong bao	红包	🧧
+tai yang	太阳	☀️ 🌞
+yue liang	月亮	🌙 🌕
+mei gui	玫瑰	🌹
+xian hua	鲜花	💐 🌹
+gou	狗	🐶 🐕
+mao	猫	🐱 🐈
+zhu	猪	🐷 🐖
+niu ma	牛马	🐮 🐴
+nai cha	奶茶	🧋
+ka fei	咖啡	☕
+pi jiu	啤酒	🍺 🍻
+gan bei	干杯	🍻 🥂
+huo jian	火箭	🚀
+deng pao	灯泡	💡
+wen hao	问号	？ ❓
+gan tan hao	感叹号	！ ❗
+jing tan hao	惊叹号	！ ❗
+bai fen bai	百分百	💯
+yi bai fen	一百分	💯

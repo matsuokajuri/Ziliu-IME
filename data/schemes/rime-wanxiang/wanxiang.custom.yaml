@@ -6,6 +6,10 @@
 patch:
   menu/page_size: 9
 
+  # 特殊符号和表情由 lua/ziliu_symbols.lua 排在第五位及之后（data/symbols）。
+  "engine/filters/+":
+    - lua_filter@*ziliu_symbols
+
   # 音节内相邻字母打反，与 data/ziliu/rime_ice.custom.yaml 相同。
   speller/algebra/+:
     - fuzz/^((?:[zcs]h|[bpmfdtnlgkhjqxrzcsyw]))an$/$1na/

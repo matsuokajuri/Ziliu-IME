@@ -7,6 +7,10 @@ patch:
   # 繁体输出用台湾正体字形（為、裡、麵），不是 OpenCC 的传统字形（爲、裏、麪）；只换字形，不换用词。
   traditionalize/opencc_config: s2tw.json
 
+  # 特殊符号和表情由 lua/ziliu_symbols.lua 排在第五位及之后（data/symbols）。
+  "engine/filters/+":
+    - lua_filter@*ziliu_symbols
+
   # 沿用方案自带的小语法模型。README 可选的万象大模型没有接入：它让难句更准，但全拼
   # 夹首字母时更差（docs/RIME-SCHEMES.md）。
 

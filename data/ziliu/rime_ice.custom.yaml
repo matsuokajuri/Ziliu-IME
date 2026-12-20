@@ -10,6 +10,12 @@ patch:
   # 繁体输出用台湾正体字形（為、裡、麵），不是 OpenCC 的传统字形（爲、裏、麪）；只换字形，不换用词。
   traditionalize/opencc_config: s2tw.json
 
+  # 特殊符号和表情由 lua/ziliu_symbols.lua 排在第五位及之后（data/symbols）。
+  "engine/filters/+":
+    - lua_filter@*ziliu_symbols
+  # 方案自己的表情滤镜会把表情插在词的后面，占用前几位，所以关掉。
+  "switches/@3/reset": 0
+
   # 使用 librime 的 QWERTY 邻键容错器；与雾凇拼音已有的错序、漏键
   # spelling algebra 共同工作，精确拼写仍保持更高优先级。
   translator/enable_correction: true

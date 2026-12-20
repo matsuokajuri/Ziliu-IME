@@ -34,6 +34,9 @@ add_custom_target(ziliu_stage_rime_data ALL
   COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
           "${PROJECT_SOURCE_DIR}/data/ziliu"
           "$<TARGET_FILE_DIR:ZiliuBroker>/data/rime"
+  COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+          "${PROJECT_SOURCE_DIR}/data/symbols"
+          "$<TARGET_FILE_DIR:ZiliuBroker>/data/rime"
   COMMENT "Staging pinned Rime Ice data and Ziliu overlays")
 add_dependencies(ZiliuBroker ziliu_stage_rime_data)
 
@@ -53,6 +56,8 @@ foreach(scheme IN ITEMS frost wanxiang)
               "${scheme_source}" "${scheme_target}"
       COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
               "${PROJECT_SOURCE_DIR}/data/schemes/rime-${scheme}" "${scheme_target}"
+      COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+              "${PROJECT_SOURCE_DIR}/data/symbols" "${scheme_target}"
       ${scheme_model}
       COMMENT "Staging the Rime ${scheme} scheme"
       VERBATIM)
