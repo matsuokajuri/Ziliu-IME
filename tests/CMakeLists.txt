@@ -59,7 +59,7 @@ add_test(NAME ziliu_ui_preview_window_tests COMMAND ziliu_ui_preview_window_test
 set_tests_properties(ziliu_ui_preview_window_tests PROPERTIES TIMEOUT 20)
 
 add_executable(ziliu_ui_symbol_fonts_tests ui_symbol_fonts_tests.cpp)
-target_link_libraries(ziliu_ui_symbol_fonts_tests PRIVATE dwrite)
+target_link_libraries(ziliu_ui_symbol_fonts_tests PRIVATE dwrite gdi32)
 ziliu_configure_target(ziliu_ui_symbol_fonts_tests)
 add_test(NAME ziliu_ui_symbol_fonts_tests
          COMMAND ziliu_ui_symbol_fonts_tests

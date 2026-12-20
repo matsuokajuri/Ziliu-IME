@@ -1,10 +1,12 @@
 #pragma once
 
-#include <dwrite.h>
+#include <dwrite_2.h>
+#include <windows.h>
 #include <wrl/client.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <string_view>
 #include <vector>
 
@@ -121,15 +123,87 @@ inline std::vector<TextRun> FindMathRuns(std::wstring_view text, const std::vect
   return runs;
 }
 
+// Chinese characters outside the block every Chinese font covers.
+inline bool HasRareHan(std::wstring_view text) {
+  for (std::size_t index = 0; index < text.size(); ++index) {
+    const wchar_t unit = text[index];
+    if ((unit >= 0x3400 && unit <= 0x4DBF) || (unit >= 0xF900 && unit <= 0xFAFF)) return true;
+    // Planes 2 and 3 hold nothing but Chinese characters.
+    if (unit >= 0xD840 && unit <= 0xD8BF && index + 1 < text.size()) return true;
+  }
+  return false;
+}
+
+// Chinese characters the candidate font lacks, in ordinary sans-serif fonts with
+// many characters, where installed. Windows itself would go to SimSun-ExtB and
+// other serif fonts. What none of these has is still left to Windows.
+inline constexpr const wchar_t* kHanFallbackFamilies[] = {
+    L"Source Han Sans SC", L"Noto Sans SC",  L"Microsoft YaHei UI", L"MiSans L3",
+    L"Plangothic P1",      L"Plangothic P2", L"致一黑體_傳承形",    L"ZevHeiTC-N Dev",
+    L"Chiron Hei HK",      L"WenYuan Sans SC", L"WenQuanYi Zen Hei"};
+
+inline Microsoft::WRL::ComPtr<IDWriteFontFallback> CreateHanFallback(IDWriteFactory* factory) {
+  Microsoft::WRL::ComPtr<IDWriteFactory2> factory2;
+  Microsoft::WRL::ComPtr<IDWriteFontFallbackBuilder> builder;
+  Microsoft::WRL::ComPtr<IDWriteFontFallback> system;
+  Microsoft::WRL::ComPtr<IDWriteFontFallback> fallback;
+  if (factory == nullptr || FAILED(factory->QueryInterface(IID_PPV_ARGS(&factory2))) ||
+      FAILED(factory2->CreateFontFallbackBuilder(&builder)) ||
+      FAILED(factory2->GetSystemFontFallback(&system))) {
+    return nullptr;
+  }
+  constexpr DWRITE_UNICODE_RANGE kHan[] = {
+      {0x3400, 0x4DBF}, {0x4E00, 0x9FFF}, {0xF900, 0xFAFF}, {0x20000, 0x3FFFD}};
+  // One mapping each: a font without the character passes it on to the next.
+  for (const wchar_t* family : kHanFallbackFamilies) {
+    if (FAILED(builder->AddMapping(kHan, static_cast<UINT32>(std::size(kHan)), &family, 1))) {
+      return nullptr;
+    }
+  }
+  if (FAILED(builder->AddMappings(system.Get())) || FAILED(builder->CreateFontFallback(&fallback))) {
+    return nullptr;
+  }
+  return fallback;
+}
+
+inline void UseHanFallback(IDWriteFontFallback* fallback, IDWriteTextFormat* format) {
+  Microsoft::WRL::ComPtr<IDWriteTextFormat1> format1;
+  if (fallback != nullptr && format != nullptr &&
+      SUCCEEDED(format->QueryInterface(IID_PPV_ARGS(&format1)))) {
+    static_cast<void>(format1->SetFontFallback(fallback));
+  }
+}
+
+// Whether GDI would have to find another font for a Chinese character in `text`:
+// it knows nothing of the fallback above.
+inline bool LacksHan(HDC dc, std::wstring_view text) {
+  if (text.empty()) return false;
+  std::vector<WORD> glyphs(text.size());
+  if (GetGlyphIndicesW(dc, text.data(), static_cast<int>(text.size()), glyphs.data(),
+                       GGI_MARK_NONEXISTING_GLYPHS) == GDI_ERROR) {
+    return false;
+  }
+  for (std::size_t index = 0; index < text.size(); ++index) {
+    const wchar_t unit = text[index];
+    // Glyph indices are per UTF-16 unit, so they say nothing about the planes.
+    if (unit >= 0xD840 && unit <= 0xD8BF) return true;
+    if (((unit >= 0x3400 && unit <= 0x9FFF) || (unit >= 0xF900 && unit <= 0xFAFF)) &&
+        glyphs[index] == 0xFFFF) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // Emoji and mathematics use fonts made for them whether or not the candidate
 // font has the characters; DirectWrite still falls back for what those lack.
 inline void UseSymbolFonts(IDWriteFactory* factory, IDWriteTextFormat* format,
                            IDWriteTextLayout* layout, std::wstring_view text) {
   const auto emoji = FindEmojiRuns(text);
   const auto math = FindMathRuns(text, emoji);
-  if (emoji.empty() && math.empty()) return;
+  if (emoji.empty() && math.empty() && !HasRareHan(text)) return;
   // Cambria Math has lines several times as high as its text, and emoji lines
-  // are higher too. Keep the line and the baseline an ordinary character of the
+  // and fallback lines are higher too. Keep the line and the baseline an ordinary character of the
   // candidate font has, so that neighbours stay aligned.
   Microsoft::WRL::ComPtr<IDWriteTextLayout> ordinary;
   DWRITE_LINE_METRICS line{};

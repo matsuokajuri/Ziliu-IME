@@ -1,5 +1,6 @@
 // Emoji and mathematics are found whole and drawn in their own fonts, without a
-// missing glyph and without moving the text beside them.
+// missing glyph and without moving the text beside them. Rare Chinese characters
+// come from sans-serif fonts where one is installed.
 #include "../src/ui/src/symbol_fonts.h"
 
 #include <dwrite_3.h>
@@ -10,6 +11,7 @@
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -97,6 +99,28 @@ Inspector Inspect(IDWriteFactory* factory, IDWriteTextFormat* format, const std:
   return inspector;
 }
 
+// The first fallback family that has `character`, or nothing.
+std::wstring SansFamilyWith(IDWriteFactory* factory, UINT32 character) {
+  ComPtr<IDWriteFontCollection> collection;
+  if (FAILED(factory->GetSystemFontCollection(&collection))) return {};
+  for (const wchar_t* name : ziliu::ui::detail::kHanFallbackFamilies) {
+    UINT32 index = 0;
+    BOOL found = FALSE;
+    BOOL has = FALSE;
+    ComPtr<IDWriteFontFamily> family;
+    ComPtr<IDWriteFont> font;
+    if (SUCCEEDED(collection->FindFamilyName(name, &index, &found)) && found &&
+        SUCCEEDED(collection->GetFontFamily(index, &family)) &&
+        SUCCEEDED(family->GetFirstMatchingFont(DWRITE_FONT_WEIGHT_NORMAL,
+                                               DWRITE_FONT_STRETCH_NORMAL,
+                                               DWRITE_FONT_STYLE_NORMAL, &font)) &&
+        SUCCEEDED(font->HasCharacter(character, &has)) && has) {
+      return name;
+    }
+  }
+  return {};
+}
+
 std::wstring FromUtf8(const std::string& text) {
   std::wstring wide(text.size(), L'\0');
   wide.resize(static_cast<std::size_t>(
@@ -150,6 +174,48 @@ int main(int argc, char** argv) {
     const float shown = Inspect(factory.Get(), format.Get(), text).baseline;
     Expect(shown > baseline - 0.5F && shown < baseline + 0.5F, "the baseline stays where text has it");
   }
+  using ziliu::ui::detail::HasRareHan;
+  Expect(HasRareHan(L"㐂") && HasRareHan(L"5.\U00020BB7") && HasRareHan(L"\U00030EDE"), "rare characters");
+  Expect(!HasRareHan(L"5.你好 π \U0001F602"), "ordinary text is not rare");
+  // Segoe UI has no Chinese at all, so that every character needs the fallback.
+  ComPtr<IDWriteTextFormat> latin;
+  const auto fallback = ziliu::ui::detail::CreateHanFallback(factory.Get());
+  Expect(fallback != nullptr, "the fallback is built");
+  if (SUCCEEDED(factory->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_NORMAL,
+                                          DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 17,
+                                          L"zh-CN", &latin))) {
+    ziliu::ui::detail::UseHanFallback(fallback.Get(), latin.Get());
+    latin->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    const float expected = Inspect(factory.Get(), latin.Get(), L"5.国").baseline;
+    const std::pair<UINT32, const wchar_t*> samples[] = {
+        {0x56FD, L"5.国"},          {0x3402, L"5.㐂"},          {0x20BB7, L"5.\U00020BB7"},
+        {0x2A6D6, L"5.\U0002A6D6"}, {0x2B5AF, L"5.\U0002B5AF"}, {0x2CE93, L"5.\U0002CE93"},
+        {0x2E9F5, L"5.\U0002E9F5"}, {0x2F81A, L"5.\U0002F81A"}};
+    for (const auto& [character, text] : samples) {
+      const std::wstring family = SansFamilyWith(factory.Get(), character);
+      if (family.empty()) continue;  // Depends on the fonts installed.
+      const auto shown = Inspect(factory.Get(), latin.Get(), text);
+      // WenQuanYi Zen Hei, for the last one, reports its Chinese name.
+      Expect(!shown.missing && (shown.family == family || character == 0x2F81A),
+             "a sans-serif font shows the character");
+      Expect(shown.baseline > expected - 0.5F && shown.baseline < expected + 0.5F,
+             "a fallback font leaves the baseline alone");
+    }
+  }
+  // GDI text: a font without the characters is noticed, one that has them is not.
+  const HDC dc = CreateCompatibleDC(nullptr);
+  for (const auto& [family, lacks] : {std::pair{L"Microsoft YaHei UI", false}, {L"Segoe UI", true}}) {
+    const HFONT font = CreateFontW(-17, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                                   OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                                   DEFAULT_PITCH, family);
+    const HGDIOBJ old = SelectObject(dc, font);
+    Expect(ziliu::ui::detail::LacksHan(dc, L"1.国") == lacks, "a GDI font lacks a character");
+    Expect(ziliu::ui::detail::LacksHan(dc, L"1.\U00020BB7"), "GDI leaves the planes alone");
+    Expect(!ziliu::ui::detail::LacksHan(dc, L"abc"), "Latin text stays with GDI");
+    SelectObject(dc, old);
+    DeleteObject(font);
+  }
+  DeleteDC(dc);
   // Every symbol Ziliu itself offers has a glyph in the fonts of Windows.
   for (int index = 1; index < argc; ++index) {
     std::ifstream table(argv[index]);

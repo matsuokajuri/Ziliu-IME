@@ -338,8 +338,10 @@ bool DrawSsfGdiText(ID2D1RenderTarget* target, IDWriteTextFormat* format,
                     bool ink_advance = false, float* measured_height = nullptr,
                     float measure_dpi = detail::kSogouGdiBaseDpi) {
   if (text.empty()) return true;
-  // GDI has no color glyphs: leave text with emoji to Direct2D.
-  if (!detail::FindEmojiRuns(text).empty()) return false;
+  // GDI has no color glyphs and one font per text: leave text with symbols that
+  // have fonts of their own to Direct2D.
+  const auto emoji = detail::FindEmojiRuns(text);
+  if (!emoji.empty() || !detail::FindMathRuns(text, emoji).empty()) return false;
   if ((!target && !measured_width) || !format || text.size() > 4096 || !std::isfinite(font_size) ||
       font_size < 8 || font_size > 96) return false;
   struct Resources {
@@ -373,6 +375,7 @@ bool DrawSsfGdiText(ID2D1RenderTarget* target, IDWriteTextFormat* format,
     resources.old_font = nullptr;
     return false;
   }
+  if (detail::LacksHan(resources.dc, text)) return false;
   TEXTMETRICW metrics{};
   SIZE extent{};
   if (!GetTextMetricsW(resources.dc, &metrics) ||
@@ -2035,6 +2038,10 @@ bool CandidateWindow::EnsureDeviceResources() {
     DiscardDeviceResources();
     return false;
   }
+  const auto han_fallback = detail::CreateHanFallback(dwrite_factory_.Get());
+  detail::UseHanFallback(han_fallback.Get(), preedit_format_.Get());
+  detail::UseHanFallback(han_fallback.Get(), candidate_format_.Get());
+  detail::UseHanFallback(han_fallback.Get(), annotation_format_.Get());
   render_target_->SetDpi(dpi_scale_ * static_cast<float>(USER_DEFAULT_SCREEN_DPI),
                          dpi_scale_ * static_cast<float>(USER_DEFAULT_SCREEN_DPI));
   static_cast<void>(preedit_format_->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP));
