@@ -1,120 +1,104 @@
-# 字流 Ziliu
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/ziliu-cover-dark.svg">
+    <img src="docs/assets/ziliu-cover.svg" alt="字流原创概念插画：流动字形、候选排版与主题色，非软件截图。" width="100%">
+  </picture>
+</p>
 
-字流是一款面向 Windows 的自由开源中文输入法。项目坚持五个原则：现代、简洁、高效、
-低占用、纯粹。
+<h1 align="center">字流 / Ziliu</h1>
+<p align="center">面向 Windows 的原生中文输入法<br>基于 Rime 与雾凇拼音，提供可定制候选栏及部分搜狗 SSF 皮肤支持</p>
 
-当前版本身份为 **0.1.0-alpha.1**。TSF、版本化命名管道、Broker、librime、雾凇拼音和
-候选窗已经连通；首个 Windows 11 x64 预发布版是**未签名的早期测试包**，不代表稳定版。
-已完成限定范围的隔离 VM 功能验收，详见 [Alpha 发布说明](docs/ALPHA-RELEASE.md)；
-并未验证所有应用、皮肤或自定义 SSF 的逐像素一致性。
+<p align="center">
+  <a href="https://ziliu-ime.matsuokajuri.chatgpt.site">官网</a> ·
+  <strong><a href="https://github.com/matsuokajuri/Ziliu-IME/releases/tag/v0.1.0-alpha.1">下载 Alpha</a></strong> ·
+  <a href="docs/getting-started.md">安装指南</a> ·
+  <a href="#配置与皮肤">皮肤配置</a> ·
+  <a href="docs/DEVELOPMENT.md">开发文档</a> ·
+  <a href="https://github.com/matsuokajuri/Ziliu-IME/issues">问题反馈</a> ·
+  <a href="#english">English</a>
+</p>
+<p align="center"><strong>0.1.0-alpha.1 · 未签名测试版</strong> · Windows 11 x64 · <a href="LICENSE">GPL-3.0-only</a></p>
+<p align="center"><sub>封面是原创视觉概念，展示字形、候选排版与主题色；非软件截图。</sub></p>
 
-言泉 2.8.0 的原生 Windows 后端正在接入。开发分支的构建开关与运行时验证状态见
-[言泉接入](docs/CASSOTIS.md)；默认构建仍使用 Rime。
+字流希望让日常中文输入更清爽、可控：让熟悉的 Rime 输入能力进入 Windows 原生应用，也让候选栏适应自己的桌面。**这里是字流的主仓库**，包含第一方源码、测试、数据覆盖层和构建脚本。
 
-## 技术栈
+## 三个值得了解的特色
 
-- C++23 与 MSVC
-- Windows Text Services Framework（TSF）
-- Win32、Direct2D、DirectWrite、UI Automation
-- CMake、CTest、Visual Studio 2026
-- librime 1.17.0 输入引擎与固定版本的雾凇拼音词库
-- GPL-3.0-only
+**本机输入引擎。** librime 与雾凇拼音提供拼音、简拼、拼写纠错及可选模糊音，支持简繁、中英文与标点切换。输入引擎在本机运行，当前产品没有云同步、在线候选或遥测模块。
 
-项目不使用 Electron、WebView、常驻 .NET、遥测 SDK 或广告组件。
+**原生 Windows 集成。** 通过 Text Services Framework（TSF）接入应用，以独立 Broker 承载引擎会话，并提供原生候选栏、WinUI 3 设置和快捷菜单。应用兼容性仍在持续验证。
 
-## 仓库结构
+**候选栏由你定制。** 调整横向或纵向布局、候选数量、字体、颜色与缩放；使用主题资源，或导入部分搜狗 `.ssf` 皮肤。SSF 的裁切、布局和素材表现仍在完善，不保证与原皮肤逐像素一致。
 
-```text
-src/core       平台无关的组合态、候选和引擎接口
-src/tsf        加载进宿主进程的最小 TSF COM DLL
-src/ui         Direct2D/DirectWrite 候选窗
-src/broker     每用户单实例、零轮询的后台进程
-src/settings   仅在打开时运行的原生设置程序
-tools/register 开发期 TSF 注册工具
-tools/eval     评测集首选命中率工具（开发用）
-tools/usage-stats 选词日志的脱敏月度统计
-tools/update   每月本机更新：统计、个人排序器、补丁、验证与回滚
-data/ziliu     雾凇拼音的最小、可追溯覆盖层
-data/eval      固定评测集
-tests          无外部测试框架的核心测试
-docs           架构决策、开发和路线图
-```
+## 三步开始试用
 
-## 构建
+1. **下载并校验。** 打开 [Alpha 发布页](https://github.com/matsuokajuri/Ziliu-IME/releases/tag/v0.1.0-alpha.1)，选择图形安装器或 ZIP，按[安装指南](docs/getting-started.md)核对 SHA-256。
+2. **按指南安装。** 当前包仅支持 Windows 11 x64；安装器要求使用实际使用输入法的管理员账户。安装与恢复边界见[Alpha 发布记录](docs/ALPHA-RELEASE.md)。
+3. **重新进入输入会话。** 注销或重启后，通过 Windows 输入法切换器选择字流，用合成文本试用拼音、候选选择和标点，再按需要调整外观。
 
-要求：Windows 10/11、Visual Studio 2026 C++ 工具链、Windows SDK、CMake 3.28 以上。
+这是早期、未签名的测试版，尚未覆盖所有 Windows 配置、应用或安装失败情形。升级、卸载与恢复请先阅读[安装指南](docs/getting-started.md)；卸载保留设置、主题与 Rime 用户数据。
 
-普通终端可以直接运行统一脚本，它会定位 Visual Studio、加载 MSVC 环境、配置、构建并测试：
+<a id="配置与皮肤"></a>
 
-```powershell
-scripts\fetch-librime-runtime.ps1
-scripts\build-local.cmd Debug
-scripts\build-local.cmd Release
-```
+## 配置与皮肤
 
-运行时脚本从 librime 官方 Release 下载固定的 MSVC x64 包并校验 SHA-256。若不运行，项目
-仍可编译和测试 IPC，Broker 会退回只含少量词的确定性 Stub 引擎。
+从设置程序调整输入与候选栏选项。准备制作或适配自己的主题时，可沿着下面的入口继续：
 
-在 Visual Studio Developer PowerShell 中也可使用 CMake presets：
+| 你想调整什么 | 入口 |
+| --- | --- |
+| 布局、字体、配色与主题资源 | [主题格式](docs/theme-format-v1.md) |
+| 搜狗 `.ssf` 的资源与布局映射 | [SSF 兼容说明](docs/sogou-ssf-mapping.md) |
+| Rime 方案与第一方数据覆盖 | [字流数据层](data/ziliu/README.md) |
 
-```powershell
-cmake --preset windows-x64
-cmake --build --preset windows-x64-debug
-ctest --preset windows-x64-debug
-```
+## 源码版新增（尚未进入 Alpha 包）
 
-脚本构建产物分别位于 `build/local-x64-Debug/bin` 和
-`build/local-x64-Release/bin`；preset 构建产物位于 `build/windows-x64/bin/Debug`
-或 `build/windows-x64/bin/Release`。省略脚本参数时默认构建 Debug。
+下面这些在 `main` 源码里，公开的 `0.1.0-alpha.1` 安装包还没有：
 
-开发期注册工具能够注册和注销 TSF 配置，但不会自动运行，也不要把它加入登录启动项：
+- **三套拼音方案：** 雾凇拼音、白霜拼音、万象拼音，在设置里切换；白霜带保守的邻键纠错。后两套的数据需先运行 `scripts/fetch-rime-schemes.ps1`。见[方案说明](docs/RIME-SCHEMES.md)。
+- **简拼与打反：** 全拼和首字母可以混打，一个音节内相邻字母打反也能识别。
+- **符号和表情：** 打拼音就能输入，固定排在第五个候选及之后；候选栏用专门的字体显示彩色表情和数学符号。
+- **繁体输出：** 使用台湾正体字形。
+- **选词日志：** 默认开启，只在本机加密保存，保留 6 个月，可在设置里关闭；另有不含句子的月度统计工具，写入本机的 Google Drive 同步文件夹。见[日志说明](docs/USAGE-LOG.md)与[每月更新](docs/MONTHLY-UPDATE.md)。
+- **隐私程序：** 可指定一些程序，在其中照常输入但不学习、不记录。
+- **言泉引擎：** 实验性后端，默认不构建。见[言泉接入](docs/CASSOTIS.md)。
 
-```powershell
-ZiliuRegister.exe install
-ZiliuRegister.exe uninstall
-```
+## 当前阶段
 
-## Alpha 预发布版
+| 状态 | 范围 |
+| --- | --- |
+| 已有公开测试版 | 拼音输入、候选栏与设置、部分 SSF 支持，以及 ZIP / 图形安装器；已测范围见[发布记录](docs/ALPHA-RELEASE.md) |
+| 规划与实验 | 上下文排序、小模型和更深的引擎融合；[研究接口草案](docs/research/offline-ranking-contract.md)只描述设计，生产未启用，未发布模型或可承诺的 AI 收益 |
+| 仍需验收 | 更广的宿主兼容性、安装恢复、复杂皮肤表现及完整输入链路的性能基线 |
 
-[GitHub Releases](https://github.com/matsuokajuri/Ziliu-IME/releases) 提供 Windows 11 x64 的
-未签名 ZIP 和图形安装器。此版本仅供愿意承担测试风险的用户试用；目前**没有代码签名**，
-Windows SmartScreen 可能显示“未知发布者”、警告或拦截安装。请只从本仓库的 Release 页面
-下载，并核对同页 SHA-256；校验和只能核对下载完整性，不能证明发布者身份。不要为安装
-而全局关闭 SmartScreen。早期测试版暂不签名，正式版发布前再研究和落实签名。
+后续优先完善输入兼容性与安装生命周期，再评估实验方向。[路线图](docs/ROADMAP.md)列出优先级，不承诺日期，也不把目标当成已测结果。
 
-图形安装器需要管理员权限，并应由将使用字流的管理员账户运行；此 alpha 不支持标准用户
-通过另一管理员账户的凭据跨账户安装。安装或升级后请注销或重启 Windows，再重新打开
-要测试的应用。卸载会保留用户设置、皮肤和 Rime 用户数据。
+## 面向开发者
 
-### 本地打包
+从[构建与开发](docs/DEVELOPMENT.md)准备 Visual Studio 2026、Windows SDK、固定依赖与 WinUI 包。源码构建不会自动注册输入法。
 
-Release x64 构建完成后，可从明确文件清单生成未签名、本地测试专用候选包：
+现有 [Windows 构建工作流](https://github.com/matsuokajuri/Ziliu-IME/actions/workflows/build.yml)构建 C++ 产品和独立 WinUI 3 工程，并运行 CTest。具体运行结果应以记录为准；基础 CI 不代替真实 Rime、界面、安装或宿主验收。
 
-```powershell
-$env:ZILIU_DEPENDENCY_ROOT = 'D:\path\to\prepared-ziliu-dependencies'
-scripts\package-alpha.cmd
-```
+<details>
+<summary>查看架构与源码导航</summary>
 
-候选包会严格校验真实 `rime.dll`、Rime 数据、WinUI 3 self-contained 文件、四个产品二进制的
-`0.1.0-alpha.1` 版本资源、许可证文件和逐文件 SHA-256。安装/升级/卸载设计、只读
-`-VerifyOnly` 用法及实际验收边界见 [Alpha 发布说明](docs/ALPHA-RELEASE.md)。
+![字流架构示意：TSF 与候选栏通过本机命名管道连接 Broker，Broker 使用 librime 与雾凇数据；WinUI 3 管理本地配置。](docs/assets/architecture.svg)
 
-## 当前边界
+TSF 负责与应用交互，Broker 承载输入会话，候选栏呈现结果，设置程序管理配置和主题。详见[架构说明](docs/ARCHITECTURE.md)，或从 [TSF](src/tsf)、[Broker](src/broker)与[核心逻辑](src/core)阅读源码。图为原创示意，非产品截图。
 
-- TSF DLL 仅在 Broker 会话可用时处理字母、退格、Esc、空格和数字选词，并通过 edit
-  session 管理组合文本；IPC 失败时结束当前组合并恢复放行。
-- `ziliu_core` 提供有大小限制的 IPC 编解码、会话隔离和确定性 Stub。
-- Broker 使用当前用户 SID ACL 的本机命名管道，独占 librime 和用户词库写入。
-- 开发构建在 librime 缺失或不兼容时可安全退回 Stub；Alpha 打包会拒绝缺少已校验真实
-  `rime.dll` 或完整 Rime 数据的构建。
-- 候选窗已支持定位、分页、选词和上屏；方向键等真实应用兼容性仍待隔离 VM 验证。
-- Settings 使用原生 WinUI 3，支持持久化设置以及皮肤导入、选择和删除。
-- 不包含联网、同步、遥测和自动更新代码。
+</details>
 
-详细设计见 [架构文档](docs/ARCHITECTURE.md) 和
-[ADR-0001](docs/adr/0001-native-windows-stack.md)。
+## 参与改进
 
-## 许可证
+欢迎可复现的兼容性问题、主题适配、文档改进和小范围修复。报告问题时，请给出字流版本、Windows / 应用版本和最小复现步骤，使用合成输入，避免上传私人文档、个人词库或原始诊断日志。
 
-字流以 GNU GPL v3 发布。第三方组件继续使用各自许可证，详见
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+[报告问题](https://github.com/matsuokajuri/Ziliu-IME/issues/new) · [贡献指南](CONTRIBUTING.md) · [安全问题](SECURITY.md)
+
+感谢 [Rime](https://github.com/rime/librime)、[雾凇拼音](https://github.com/iDvel/rime-ice)及相关上游项目。字流沿用现有 [GPL-3.0-only](LICENSE) 声明；依赖保留各自许可，见[第三方声明](THIRD_PARTY_NOTICES.md)。本页原创 SVG 按仓库现有许可证提供。
+
+<a id="english"></a>
+
+## English at a glance
+
+**Ziliu (字流)** is a native Chinese input method for Windows, combining librime and Rime Ice with TSF integration, a customizable candidate window, WinUI 3 settings and partial Sogou SSF skin support. This is the main source repository. Visit the [official website](https://ziliu-ime.matsuokajuri.chatgpt.site) for a product overview.
+
+The [Alpha download](https://github.com/matsuokajuri/Ziliu-IME/releases/tag/v0.1.0-alpha.1) is **unsigned and test-only**, for Windows 11 x64. Start with the [installation guide](docs/getting-started.md) or [development guide](docs/DEVELOPMENT.md). Contextual ranking remains research; no model or demonstrated AI improvement is released. The cover is original concept art, not a product screenshot. The project retains its existing [GPL v3 license](LICENSE).
