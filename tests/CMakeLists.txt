@@ -58,6 +58,14 @@ ziliu_configure_target(ziliu_ui_preview_window_tests)
 add_test(NAME ziliu_ui_preview_window_tests COMMAND ziliu_ui_preview_window_tests)
 set_tests_properties(ziliu_ui_preview_window_tests PROPERTIES TIMEOUT 20)
 
+add_executable(ziliu_ui_emoji_runs_tests ui_emoji_runs_tests.cpp)
+target_link_libraries(ziliu_ui_emoji_runs_tests PRIVATE dwrite)
+ziliu_configure_target(ziliu_ui_emoji_runs_tests)
+add_test(NAME ziliu_ui_emoji_runs_tests
+         COMMAND ziliu_ui_emoji_runs_tests
+                 "${PROJECT_SOURCE_DIR}/data/symbols/lua/ziliu_symbols_data.txt"
+                 "${PROJECT_SOURCE_DIR}/data/symbols/lua/ziliu_symbols_emoji.txt")
+
 add_executable(ziliu_ui_native_candidate_geometry_tests ui_native_candidate_geometry_tests.cpp)
 target_link_libraries(ziliu_ui_native_candidate_geometry_tests PRIVATE d2d1 dwrite ole32 windowscodecs)
 ziliu_configure_target(ziliu_ui_native_candidate_geometry_tests)

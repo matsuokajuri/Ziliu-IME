@@ -60,6 +60,8 @@ end
 local function is_symbol(text)
     local plain = true
     for _, code in utf8.codes(text) do
+        -- 私用区的字符只有个别字体才有字形。
+        if code >= 0xE000 and code <= 0xF8FF or code >= 0xF0000 then return false end
         if code >= 0x2E80 and code <= 0xD7FF or code >= 0xF900 and code <= 0xFAFF
             or code >= 0x20000 and code <= 0x3FFFF then
             return false

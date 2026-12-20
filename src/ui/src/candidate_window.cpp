@@ -1,5 +1,6 @@
 #include "ziliu/ui/candidate_window.h"
 #include "candidate_coordinate_space.h"
+#include "emoji_runs.h"
 #include "native_candidate_geometry.h"
 #include "sogou_bitmap_patch.h"
 #include "sogou_gdi_raster_scale.h"
@@ -221,8 +222,26 @@ float MeasureTextWidth(IDWriteFactory* factory, IDWriteTextFormat* format,
                                        maximum_width, height, layout.GetAddressOf()))) {
     return 0.0F;
   }
+  detail::UseEmojiFont(layout.Get(), text);
   DWRITE_TEXT_METRICS metrics{};
   return SUCCEEDED(layout->GetMetrics(&metrics)) ? metrics.widthIncludingTrailingWhitespace : 0.0F;
+}
+
+// As ID2D1RenderTarget::DrawText, with emoji in color and in the emoji font.
+void DrawCandidateText(IDWriteFactory* factory, ID2D1RenderTarget* target,
+                       IDWriteTextFormat* format, std::wstring_view text,
+                       const D2D1_RECT_F& bounds, ID2D1Brush* brush) {
+  Microsoft::WRL::ComPtr<IDWriteTextLayout> layout;
+  if (factory == nullptr || text.empty() || text.size() > 4096 ||
+      FAILED(factory->CreateTextLayout(text.data(), static_cast<UINT32>(text.size()), format,
+                                       std::max(bounds.right - bounds.left, 0.0F),
+                                       std::max(bounds.bottom - bounds.top, 0.0F),
+                                       layout.GetAddressOf()))) {
+    return;
+  }
+  detail::UseEmojiFont(layout.Get(), text);
+  target->DrawTextLayout(D2D1::Point2F(bounds.left, bounds.top), layout.Get(), brush,
+                         D2D1_DRAW_TEXT_OPTIONS_CLIP | D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
 }
 
 void FillCandidateRoundedRect(ID2D1Factory* factory, ID2D1RenderTarget* target,
@@ -320,9 +339,7 @@ bool DrawSsfGdiText(ID2D1RenderTarget* target, IDWriteTextFormat* format,
                     float measure_dpi = detail::kSogouGdiBaseDpi) {
   if (text.empty()) return true;
   // GDI has no color glyphs: leave text with emoji to Direct2D.
-  if (target && std::any_of(text.begin(), text.end(), [](wchar_t unit) {
-        return (unit >= 0xD83C && unit <= 0xD83E) || unit == 0xFE0F;
-      })) return false;
+  if (!detail::FindEmojiRuns(text).empty()) return false;
   if ((!target && !measured_width) || !format || text.size() > 4096 || !std::isfinite(font_size) ||
       font_size < 8 || font_size > 96) return false;
   struct Resources {
@@ -2553,8 +2570,7 @@ void CandidateWindow::Paint() {
           candidate_index == snapshot_.highlighted_index
               ? highlighted_text_brush_->GetColor() : text_brush_->GetColor(),
           horizontal ? ssf_prefix : std::wstring{}))) {
-      render_target_->DrawTextW(label.c_str(), static_cast<UINT32>(label.size()),
-                                candidate_format_.Get(),
+      DrawCandidateText(dwrite_factory_.Get(), render_target_.Get(), candidate_format_.Get(), label,
                                 D2D1::RectF(horizontal ? left +
                                     (UsesSogouRendering() ? 0.0F : (compact ? 6.0F : 8.0F)) * layout_scale_
                                                        : candidate_insets_.left,
@@ -2565,9 +2581,7 @@ void CandidateWindow::Paint() {
                                             top + row_height),
                                 candidate_index == snapshot_.highlighted_index
                                     ? highlighted_text_brush_.Get()
-                                    : text_brush_.Get(),
-                                D2D1_DRAW_TEXT_OPTIONS_CLIP |
-                                    D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+                                    : text_brush_.Get());
 
       }
 
