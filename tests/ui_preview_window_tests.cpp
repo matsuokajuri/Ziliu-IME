@@ -194,6 +194,20 @@ struct CandidateWindowTestAccess {
     const std::uint32_t overlay = LayeredPixel(window, client.right - 1, client.bottom - 1);
     return (background >> 24U) == 0x80U && overlay == 0xff00ff00U;
   }
+  // Emoji faces are yellow; no text, background or highlight of these themes is.
+  static std::size_t YellowPixels(const CandidateWindow& window) {
+    std::size_t count = 0;
+    for (int y = 0; y < window.layered_pixel_size_.cy; ++y) {
+      for (int x = 0; x < window.layered_pixel_size_.cx; ++x) {
+        const std::uint32_t pixel = LayeredPixel(window, x, y);
+        if (((pixel >> 16U) & 255U) > 200U && ((pixel >> 8U) & 255U) > 150U &&
+            (pixel & 255U) < 110U) {
+          ++count;
+        }
+      }
+    }
+    return count;
+  }
   static COLORREF SeparatorPixel(const CandidateWindow& window) {
     return GetPixel(window.layered_memory_dc_, static_cast<int>(100.0F * window.dpi_scale_),
                     static_cast<int>(window.preedit_height_ * window.dpi_scale_));
@@ -868,8 +882,25 @@ int main(int argc, char* argv[]) {
     preview_theme.id = "test.preview-custom-ssf";
     preview_theme.source_format = "sogou-ssf";
     preview_theme.light.horizontal.background = ziliu::core::ThemeImage{};
+    const auto yellow_with = [&](const wchar_t* text) {
+      auto shown = snapshot;
+      shown.candidates[2].text = text;
+      preview.ShowPreview(shown, host_bounds, settings, 0);
+      PaintHiddenChild(child, owner);
+      return Access::YellowPixels(preview);
+    };
+    Expect(yellow_with(L"示例") == 0 && yellow_with(L"\U0001F602") > 10,
+           "the native theme draws emoji in color");
     Access::SetTheme(preview, preview_theme, {});
     settings.active_theme_id = preview_theme.id;
+    Expect(yellow_with(L"示例") == 0 && yellow_with(L"\U0001F602") > 10,
+           "a skin draws emoji in color");
+    auto gdi_theme = preview_theme;
+    gdi_theme.light.typography.sogou_use_gdip = 1U;
+    Access::SetTheme(preview, gdi_theme, {});
+    Expect(yellow_with(L"示例") == 0 && yellow_with(L"\U0001F602") > 10,
+           "so does a skin whose text is drawn with GDI");
+    Access::SetTheme(preview, preview_theme, {});
     auto preview_wide = snapshot;
     preview_wide.candidates[0].text = L"a much longer preview candidate";
     preview.ShowPreview(preview_wide, host_bounds, settings, 0);

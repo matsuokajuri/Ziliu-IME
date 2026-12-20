@@ -319,6 +319,10 @@ bool DrawSsfGdiText(ID2D1RenderTarget* target, IDWriteTextFormat* format,
                     bool ink_advance = false, float* measured_height = nullptr,
                     float measure_dpi = detail::kSogouGdiBaseDpi) {
   if (text.empty()) return true;
+  // GDI has no color glyphs: leave text with emoji to Direct2D.
+  if (target && std::any_of(text.begin(), text.end(), [](wchar_t unit) {
+        return (unit >= 0xD83C && unit <= 0xD83E) || unit == 0xFE0F;
+      })) return false;
   if ((!target && !measured_width) || !format || text.size() > 4096 || !std::isfinite(font_size) ||
       font_size < 8 || font_size > 96) return false;
   struct Resources {
@@ -2562,7 +2566,8 @@ void CandidateWindow::Paint() {
                                 candidate_index == snapshot_.highlighted_index
                                     ? highlighted_text_brush_.Get()
                                     : text_brush_.Get(),
-                                D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                                D2D1_DRAW_TEXT_OPTIONS_CLIP |
+                                    D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
 
       }
 
