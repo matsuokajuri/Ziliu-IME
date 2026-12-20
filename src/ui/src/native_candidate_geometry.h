@@ -67,8 +67,9 @@ inline float NativeCandidateRowHeight(float ink_height, float layout_scale) {
 
 inline float NativeFadeOpacity(float from, float to, float elapsed, float duration) {
   const float t = duration <= 0.0F ? 1.0F : std::clamp(elapsed / duration, 0.0F, 1.0F);
-  // Fast first, so that a new window is readable at once.
-  const float eased = 1.0F - (1.0F - t) * (1.0F - t) * (1.0F - t);
+  // Appearing is readable early and settles gently; disappearing starts gently.
+  // Anything steeper is over before the eye sees a transition at all.
+  const float eased = to >= from ? 1.0F - (1.0F - t) * (1.0F - t) : t * t * (3.0F - 2.0F * t);
   return std::clamp(from + (to - from) * eased, 0.0F, 1.0F);
 }
 

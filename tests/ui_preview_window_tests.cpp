@@ -413,7 +413,7 @@ void CheckRealWidthAnimation() {
     wide.candidates[0].text = L"a much longer first candidate";
     const RECT caret{100, 100, 102, 120};
     popup.Show(narrow, caret, settings, 0);
-    PumpFor(200);
+    PumpFor(240);
     const LONG narrow_width = WindowWidth(window);
     BOOL animate = FALSE;
     const bool enabled = SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0) && animate;
@@ -431,7 +431,7 @@ void CheckRealWidthAnimation() {
     const LONG intermediate_width = WindowWidth(window);
     // An identical snapshot must not delay the running transition.
     popup.Show(wide, caret, settings, 0);
-    PumpFor(150);
+    PumpFor(220);
     measure_frames = false;
     ReportFrameTiming();
     const LONG wide_width = WindowWidth(window);
@@ -454,22 +454,22 @@ void CheckRealWidthAnimation() {
     popup.Show(narrow, caret, settings, 0);
     PumpFor(30);
     popup.Hide();
-    PumpFor(150);
+    PumpFor(220);
     Expect(!IsWindowVisible(window), "hide during resize must terminate and leave no visible popup");
     popup.Show(narrow, caret, settings, 0);
-    PumpFor(200);
+    PumpFor(240);
     SendMessageW(window, WM_ACTIVATEAPP, FALSE, 0);
-    PumpFor(150);
+    PumpFor(220);
     Expect(!IsWindowVisible(window), "deactivated app must not leave a candidate over another app");
     popup.Hide();
-    PumpFor(150);
+    PumpFor(220);
     using Access = ziliu::ui::CandidateWindowTestAccess;
     const RECT stale_top{100, 40, 102, 60};
     const RECT actual_bottom{100, 500, 102, 520};
     Access::Queue(popup, narrow, stale_top, settings);
     Expect(!IsWindowVisible(window), "first content update must wait for the position decision");
     Access::Complete(popup, actual_bottom);
-    PumpFor(200);
+    PumpFor(240);
     RECT bottom{};
     GetWindowRect(window, &bottom);
     presented_positions.clear();
@@ -493,43 +493,43 @@ void CheckRealWidthAnimation() {
       Expect(position.y == bottom.top, "no intermediate HWND move may flash at the stale top anchor");
     }
     popup.Hide();
-    PumpFor(150);
+    PumpFor(220);
     Access::Complete(popup, actual_bottom);
     Expect(!IsWindowVisible(window), "a late geometry reply after commit cannot resurrect candidates");
     Access::Queue(popup, narrow, stale_top, settings);
     Expect(!IsWindowVisible(window), "new composition does not inherit the previous caret");
     Access::Complete(popup, std::nullopt);
-    PumpFor(200);
+    PumpFor(240);
     RECT fallback{};
     GetWindowRect(window, &fallback);
     Expect(fallback.top != bottom.top, "unsupported providers still use native TSF fallback");
     Access::Complete(popup, actual_bottom);
-    PumpFor(200);
+    PumpFor(240);
     GetWindowRect(window, &fallback);
     Expect(fallback.top == bottom.top, "a newly available caret replaces fallback exactly once");
     // Where the host's own rectangle was right, the next word does not wait.
     const RECT near_bottom{90, 500, 91, 520};
     popup.Hide();
-    PumpFor(150);
+    PumpFor(220);
     Access::Queue(popup, narrow, near_bottom, settings);
     Access::PresentEarly(popup);
     Expect(!IsWindowVisible(window), "a host rectangle that was wrong is not shown early");
     Access::Complete(popup, actual_bottom);
     popup.Hide();
-    PumpFor(150);
+    PumpFor(220);
     Access::Queue(popup, narrow, near_bottom, settings);
     Access::PresentEarly(popup);
     Expect(IsWindowVisible(window) != FALSE, "a host rectangle that was right is shown at once");
     Access::Complete(popup, RECT{100, 40, 102, 60});
     popup.Hide();
-    PumpFor(150);
+    PumpFor(220);
     Access::Queue(popup, narrow, near_bottom, settings);
     Access::PresentEarly(popup);
     Expect(!IsWindowVisible(window), "trust ends with the first wrong rectangle");
     std::cout << "Anchor arbitration PASS: 24 content updates, timeout, first-show, hide and fallback; "
               << presented_positions.size() << " HWND moves checked\n";
     popup.Hide();
-    PumpFor(150);
+    PumpFor(220);
     auto theme = ziliu::core::MakeDefaultThemeManifest();
     theme.id = "test.custom-ssf";
     theme.source_format = "sogou-ssf";
@@ -587,7 +587,7 @@ void CheckRealWidthAnimation() {
     }
     Expect(GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS) == gdi_before,
            "repeated SSF mask rendering must release every temporary GDI object");
-    PumpFor(160);
+    PumpFor(240);
     const LONG custom_narrow_width = WindowWidth(window);
     popup.Show(wide, caret, settings, 0);
     Expect(Access::SetMemoryAnimationBitmaps(popup),
@@ -654,16 +654,22 @@ void CheckRealWidthAnimation() {
       popup.Show(narrow, caret, settings, 0);
       Expect(Access::SurfaceOpacity(popup) == hiding_opacity,
              "custom hide reversal starts at the currently presented opacity");
+      const LONG reversed_left = [&] { RECT r{}; GetWindowRect(window, &r); return r.left; }();
+      popup.Show(narrow, RECT{160, caret.top, 162, caret.bottom}, settings, 0);
+      RECT sliding{};
+      GetWindowRect(window, &sliding);
+      Expect(sliding.left == reversed_left, "a reused window slides to the next word, without a jump");
+      popup.Show(narrow, caret, settings, 0);
       PumpUntilChange([&] { return Access::SurfaceOpacity(popup); });
       Expect(Access::SurfaceOpacity(popup) > hiding_opacity &&
                  Access::SurfaceOpacity(popup) < 1.0F,
              "custom input reverses an in-flight hide fade without an opacity jump");
-      PumpFor(150);
+      PumpFor(220);
       Expect(Access::SurfaceOpacity(popup) == 1.0F,
              "custom reversed hide fade reaches the opaque endpoint");
       popup.Hide();
     }
-    PumpFor(150);
+    PumpFor(220);
     Expect(!IsWindowVisible(window), "custom fade-out reaches the hidden endpoint");
     popup.Show(narrow, caret, settings, 0);
     if (enabled) {
@@ -671,7 +677,7 @@ void CheckRealWidthAnimation() {
       Expect(Access::SurfaceOpacity(popup) > 0.0F && Access::SurfaceOpacity(popup) < 1.0F,
              "custom first show uses the default fade");
     }
-    PumpFor(160);
+    PumpFor(240);
     Expect(Access::SurfaceOpacity(popup) == 1.0F,
            "custom fade-in reaches the exact opaque endpoint");
     auto unicode_preedit = narrow;
@@ -756,7 +762,7 @@ void CheckRealWidthAnimation() {
     settings.candidate_layout = ziliu::core::CandidateLayout::kHorizontal;
     settings.custom_theme_scale_with_windows = true;
     popup.Hide();
-    PumpFor(150);
+    PumpFor(220);
     auto remote_theme = ziliu::core::MakeDefaultThemeManifest();
     remote_theme.id = "ziliu.remote-test";
     remote_theme.source_format = "sogou-ssf";
@@ -787,7 +793,7 @@ void CheckRealWidthAnimation() {
                asset_reads > 0 && Access::BackgroundIdentity(popup) != nullptr,
            "restricted-host theme manifest and PNG load without filesystem access");
     popup.Hide();
-    PumpFor(150);
+    PumpFor(220);
     const auto default_theme = ziliu::core::MakeDefaultThemeManifest();
     Access::SetTheme(popup, default_theme, {});
     settings.active_theme_id = default_theme.id;
@@ -959,6 +965,33 @@ int MeasureTyping(const std::string& theme_id, DWORD key_interval,
         }
         std::cout << " never=" << never << '\n';
       };
+      // Opacity after every frame of one appearance and one disappearance.
+      ziliu::core::CompositionSnapshot last;
+      last.preedit = L"hou";
+      last.candidates = {{L"候", L"", 1.0}};
+      const auto trace = [&](const char* label) {
+        using Access = ziliu::ui::CandidateWindowTestAccess;
+        std::cout << label;
+        const double started = PreciseMilliseconds();
+        float shown = -1.0F;
+        while (PreciseMilliseconds() - started < 300) {
+          MSG message{};
+          while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&message);
+          const float now = IsWindowVisible(window) ? Access::SurfaceOpacity(popup) : 0.0F;
+          if (now != shown) {
+            std::cout << ' ' << std::lround(PreciseMilliseconds() - started) << "ms:"
+                      << std::lround(now * 100.0F) << '%';
+            shown = now;
+          }
+          MsgWaitForMultipleObjects(0, nullptr, FALSE, 1, QS_ALLINPUT);
+        }
+        std::cout << '\n';
+      };
+      PumpFor(240);
+      popup.Show(last, RECT{300, 300, 301, 320}, settings, 0);
+      trace("appear   ");
+      popup.Hide();
+      trace("disappear");
       report("update_ms   ", update);
       report("uncovered_ms", uncovered);
       report("frame_gap_ms", frames);

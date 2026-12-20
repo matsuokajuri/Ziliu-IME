@@ -141,6 +141,10 @@ int main() {
       Expect(value >= previous && value <= 1.0F, "appearance fade is monotonic without overshoot");
       previous = value;
     }
+    Expect(NativeFadeOpacity(0, 1, 40, 160) > 0.4F && NativeFadeOpacity(0, 1, 40, 160) < 0.6F,
+           "a new window is readable early, but visibly still appearing");
+    Expect(NativeFadeOpacity(1, 0, 40, 130) > 0.6F && NativeFadeOpacity(1, 0, 90, 130) > 0.1F,
+           "a window visibly fades away");
     const float interrupted = NativeFadeOpacity(1, 0, 30, 80);
     Expect(NativeFadeOpacity(interrupted, 1, 0, 80) == interrupted,
            "new input can reverse a hide fade without an opacity jump");

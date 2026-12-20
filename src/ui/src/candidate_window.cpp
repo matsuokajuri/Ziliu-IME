@@ -158,8 +158,8 @@ constexpr UINT_PTR kFrameFallbackTimer = 0x5A01;
 // A growing window covers its last candidates until it is wide enough: be quick.
 constexpr double kGrowTime = 12.0;
 constexpr double kShrinkTime = 22.0;
-constexpr UINT kFadeInDuration = 70;
-constexpr UINT kFadeOutDuration = 60;
+constexpr UINT kFadeInDuration = 160;
+constexpr UINT kFadeOutDuration = 130;
 // Frames closer together than this are not worth the host's time.
 constexpr double kMinimumFrameInterval = 6.0;
 
@@ -1216,7 +1216,10 @@ void CandidateWindow::ShowInternal(const core::CompositionSnapshot& snapshot,
     }
   }
   const RECT target_rectangle{x, y, x + width, y + height};
-  const bool can_animate_width = animate && was_visible && !was_hiding &&
+  // The next word takes over a window that still fades out, and slides there if
+  // it is on the same line.
+  const bool can_animate_width = animate && was_visible &&
+      (!was_hiding || previous_rectangle.top == y) &&
       height == previous_rectangle.bottom - previous_rectangle.top &&
       previous_rectangle.left >= work_left && previous_rectangle.right <= work_right;
   // The edges follow their target from wherever they are, so a new target on
