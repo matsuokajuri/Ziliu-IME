@@ -9,77 +9,138 @@
         <MicaBackdrop Kind="Base" />
     </Window.SystemBackdrop>
 
-    <Grid
-        x:Name="RootGrid"
-        Language="zh-CN"
-        Background="{ThemeResource LayerFillColorDefaultBrush}">
+    <Grid x:Name="RootGrid" Language="zh-CN">
         <Grid.Resources>
-            <Style x:Key="ZiliuTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource TitleTextBlockStyle}">
-                <Setter Property="FontFamily" Value="{StaticResource ZiliuContentFontFamily}" />
-                <Setter Property="FontWeight" Value="Normal" />
-            </Style>
-            <Style x:Key="ZiliuSubtitleStyle" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}">
-                <Setter Property="FontFamily" Value="{StaticResource ZiliuContentFontFamily}" />
-                <Setter Property="FontWeight" Value="Normal" />
-            </Style>
-            <Style x:Key="ZiliuBodyStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
-                <Setter Property="FontFamily" Value="{StaticResource ZiliuContentFontFamily}" />
-                <Setter Property="FontWeight" Value="Normal" />
-            </Style>
-            <Style x:Key="ZiliuCaptionStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
-                <Setter Property="FontFamily" Value="{StaticResource ZiliuContentFontFamily}" />
-                <Setter Property="FontWeight" Value="Normal" />
-            </Style>
-            <Style x:Key="SettingsCardStyle" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
-                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
-                <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="CornerRadius" Value="10" />
-            </Style>
-            <Style x:Key="SectionLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource ZiliuCaptionStyle}">
-                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
-                <Setter Property="Margin" Value="0,24,0,8" />
-            </Style>
-            <Style x:Key="RowHintStyle" TargetType="TextBlock" BasedOn="{StaticResource ZiliuCaptionStyle}">
-                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
-                <Setter Property="TextWrapping" Value="Wrap" />
-            </Style>
-            <Style x:Key="PageStackStyle" TargetType="StackPanel">
-                <Setter Property="MaxWidth" Value="900" />
-                <Setter Property="Padding" Value="36,28,36,40" />
-                <Setter Property="HorizontalAlignment" Value="Center" />
-            </Style>
+            <ResourceDictionary>
+                <ResourceDictionary.ThemeDictionaries>
+                    <ResourceDictionary x:Key="Light"><LinearGradientBrush x:Key="PreviewBackdropBrush" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#E9F1FB" Offset="0"/><GradientStop Color="#F5F1FA" Offset="1"/></LinearGradientBrush></ResourceDictionary>
+                    <ResourceDictionary x:Key="Dark"><LinearGradientBrush x:Key="PreviewBackdropBrush" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#263242" Offset="0"/><GradientStop Color="#322C3C" Offset="1"/></LinearGradientBrush></ResourceDictionary>
+                    <ResourceDictionary x:Key="HighContrast"><SolidColorBrush x:Key="PreviewBackdropBrush" Color="{ThemeResource SystemColorWindowColor}"/></ResourceDictionary>
+                </ResourceDictionary.ThemeDictionaries>
+                <Style x:Key="ZiliuTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource TitleTextBlockStyle}">
+                    <Setter Property="FontFamily" Value="{StaticResource ZiliuContentFontFamily}"/>
+                    <Setter Property="FontWeight" Value="Medium"/>
+                </Style>
+                <Style x:Key="ZiliuSubtitleStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+                    <Setter Property="FontFamily" Value="{StaticResource ZiliuContentFontFamily}"/>
+                    <Setter Property="FontWeight" Value="Medium"/>
+                </Style>
+                <Style x:Key="ZiliuBodyStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+                    <Setter Property="FontFamily" Value="{StaticResource ZiliuContentFontFamily}"/>
+                    <Setter Property="FontWeight" Value="Normal"/>
+                </Style>
+                <Style x:Key="ZiliuCaptionStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                    <Setter Property="FontFamily" Value="{StaticResource ZiliuContentFontFamily}"/>
+                    <Setter Property="FontWeight" Value="Normal"/>
+                </Style>
+                <Style x:Key="SectionLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+                    <Setter Property="FontFamily" Value="{StaticResource ZiliuContentFontFamily}"/>
+                    <Setter Property="FontWeight" Value="Medium"/>
+                    <Setter Property="Margin" Value="2,28,0,8"/>
+                </Style>
+                <Style x:Key="RowHintStyle" TargetType="TextBlock" BasedOn="{StaticResource ZiliuCaptionStyle}">
+                    <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <Setter Property="TextWrapping" Value="Wrap"/>
+                </Style>
+                <Style x:Key="PageHintStyle" TargetType="TextBlock" BasedOn="{StaticResource ZiliuBodyStyle}">
+                    <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <Setter Property="TextWrapping" Value="Wrap"/>
+                    <Setter Property="Margin" Value="0,6,0,0"/>
+                </Style>
+                <Style x:Key="ActiveTextStyle" TargetType="TextBlock" BasedOn="{StaticResource ZiliuCaptionStyle}">
+                    <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                </Style>
+                <Style x:Key="ActiveIconStyle" TargetType="FontIcon">
+                    <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                    <Setter Property="FontSize" Value="13"/>
+                </Style>
+                <Style x:Key="SettingsCardStyle" TargetType="Border">
+                    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
+                    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+                    <Setter Property="BorderThickness" Value="1"/>
+                    <Setter Property="CornerRadius" Value="8"/>
+                </Style>
+                <Style x:Key="ThumbnailStyle" TargetType="Border">
+                    <Setter Property="Width" Value="132"/>
+                    <Setter Property="Height" Value="52"/>
+                    <Setter Property="Padding" Value="6"/>
+                    <Setter Property="CornerRadius" Value="6"/>
+                    <Setter Property="Background" Value="{ThemeResource PreviewBackdropBrush}"/>
+                </Style>
+                <Style x:Key="RowStyle" TargetType="Border">
+                    <Setter Property="Padding" Value="20,12"/>
+                    <Setter Property="MinHeight" Value="64"/>
+                </Style>
+                <Style x:Key="RowDividerStyle" TargetType="Border">
+                    <Setter Property="Height" Value="1"/>
+                    <Setter Property="Margin" Value="56,0,0,0"/>
+                    <Setter Property="Background" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+                </Style>
+                <Style x:Key="RowIconStyle" TargetType="FontIcon">
+                    <Setter Property="FontSize" Value="18"/>
+                    <Setter Property="Width" Value="20"/>
+                    <Setter Property="VerticalAlignment" Value="Center"/>
+                    <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+                </Style>
+                <Style x:Key="ChevronStyle" TargetType="FontIcon">
+                    <Setter Property="FontSize" Value="12"/>
+                    <Setter Property="VerticalAlignment" Value="Center"/>
+                    <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+                </Style>
+                <Style x:Key="RowButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                    <Setter Property="Padding" Value="20,12"/>
+                    <Setter Property="MinHeight" Value="64"/>
+                    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="BorderThickness" Value="0"/>
+                    <Setter Property="CornerRadius" Value="7"/>
+                </Style>
+                <Style x:Key="BackButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                    <Setter Property="Padding" Value="10,6"/>
+                    <Setter Property="Margin" Value="-10,0,0,12"/>
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="BorderThickness" Value="0"/>
+                </Style>
+                <Style x:Key="IconButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                    <Setter Property="Width" Value="36"/>
+                    <Setter Property="Height" Value="36"/>
+                    <Setter Property="Padding" Value="0"/>
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="BorderThickness" Value="0"/>
+                </Style>
+                <Style x:Key="RowToggleStyle" TargetType="ToggleSwitch" BasedOn="{StaticResource DefaultToggleSwitchStyle}">
+                    <Setter Property="MinWidth" Value="0"/>
+                    <Setter Property="OnContent" Value=""/>
+                    <Setter Property="OffContent" Value=""/>
+                    <Setter Property="Margin" Value="0,0,-12,0"/>
+                    <Setter Property="VerticalAlignment" Value="Center"/>
+                </Style>
+                <Style x:Key="RuleCheckStyle" TargetType="CheckBox" BasedOn="{StaticResource DefaultCheckBoxStyle}">
+                    <Setter Property="MinHeight" Value="44"/>
+                    <Setter Property="VerticalContentAlignment" Value="Center"/>
+                    <Setter Property="Padding" Value="8,0,0,2"/>
+                    <Setter Property="FontFamily" Value="{StaticResource ZiliuContentFontFamily}"/>
+                </Style>
+                <Style x:Key="PageStackStyle" TargetType="StackPanel">
+                    <Setter Property="MaxWidth" Value="900"/>
+                    <Setter Property="Padding" Value="32,24,32,40"/>
+                    <Setter Property="HorizontalAlignment" Value="Center"/>
+                </Style>
+            </ResourceDictionary>
         </Grid.Resources>
 
         <Grid x:Name="SettingsRoot">
-            <VisualStateManager.VisualStateGroups>
-                <VisualStateGroup x:Name="SettingsWidthStates">
-                    <VisualState x:Name="WideSettingsLayout">
-                        <VisualState.StateTriggers>
-                            <AdaptiveTrigger MinWindowWidth="1400" />
-                        </VisualState.StateTriggers>
-                    </VisualState>
-                    <VisualState x:Name="NarrowSettingsLayout">
-                        <VisualState.StateTriggers>
-                            <AdaptiveTrigger MinWindowWidth="0" />
-                        </VisualState.StateTriggers>
-                        <VisualState.Setters>
-                            <Setter Target="CommonPageContent.Padding" Value="20,20,20,32" />
-                            <Setter Target="CorrectionPageContent.Padding" Value="20,20,20,32" />
-                            <Setter Target="FuzzyPageContent.Padding" Value="20,20,20,32" />
-                            <Setter Target="PunctuationPageContent.Padding" Value="20,20,20,32" />
-                            <Setter Target="AppearancePageContent.Padding" Value="20,20,20,32" />
-                            <Setter Target="ThemePageContent.Padding" Value="20,20,20,32" />
-                            <Setter Target="KeysPageContent.Padding" Value="20,20,20,32" />
-                        </VisualState.Setters>
-                    </VisualState>
-                </VisualStateGroup>
-            </VisualStateManager.VisualStateGroups>
             <Grid.RowDefinitions>
-                <RowDefinition Height="32" />
+                <RowDefinition Height="48" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <Grid x:Name="SettingsTitleBar" Height="32" />
+            <Grid x:Name="SettingsTitleBar" Height="48">
+                <StackPanel Margin="16,0,0,0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <Border Width="18" Height="18" Background="{ThemeResource AccentFillColorDefaultBrush}" CornerRadius="5"><FontIcon FontSize="10" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" Glyph="&#xE765;"/></Border>
+                    <TextBlock Text="字流设置" Style="{StaticResource ZiliuCaptionStyle}" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Grid>
 
             <NavigationView
                 x:Name="SettingsNavigation"
@@ -88,81 +149,136 @@
                 IsSettingsVisible="False"
                 IsPaneToggleButtonVisible="True"
                 IsTitleBarAutoPaddingEnabled="False"
-                OpenPaneLength="210"
+                OpenPaneLength="200"
                 CompactModeThresholdWidth="640"
-                ExpandedModeThresholdWidth="1400"
+                ExpandedModeThresholdWidth="900"
                 PaneDisplayMode="Auto"
                 SelectionFollowsFocus="Disabled">
-                <NavigationView.PaneHeader>
-                    <StackPanel Margin="12,14,12,18" Orientation="Horizontal" Spacing="12">
-                        <Border Width="38" Height="38" Background="{ThemeResource AccentFillColorDefaultBrush}" CornerRadius="10">
-                            <FontIcon FontSize="19" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" Glyph="&#xE765;" />
-                        </Border>
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="字流 Ziliu" Style="{StaticResource ZiliuSubtitleStyle}" />
-                            <TextBlock Text="属性设置" Style="{StaticResource ZiliuCaptionStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </StackPanel>
-                    </StackPanel>
-                </NavigationView.PaneHeader>
                 <NavigationView.MenuItems>
                     <NavigationViewItem x:Name="CommonNavigationItem" Content="常用" Tag="common" IsSelected="True">
-                        <NavigationViewItem.Icon><FontIcon Glyph="&#xE80F;" /></NavigationViewItem.Icon>
+                        <NavigationViewItem.Icon><FontIcon Glyph="&#xE80F;"/></NavigationViewItem.Icon>
                     </NavigationViewItem>
                     <NavigationViewItem Content="外观" Tag="appearance">
-                        <NavigationViewItem.Icon><FontIcon Glyph="&#xE790;" /></NavigationViewItem.Icon>
-                    </NavigationViewItem>
-                    <NavigationViewItem Content="词库" Tag="dictionary">
-                        <NavigationViewItem.Icon><FontIcon Glyph="&#xE82D;" /></NavigationViewItem.Icon>
+                        <NavigationViewItem.Icon><FontIcon Glyph="&#xE790;"/></NavigationViewItem.Icon>
                     </NavigationViewItem>
                     <NavigationViewItem Content="按键" Tag="keys">
-                        <NavigationViewItem.Icon><FontIcon Glyph="&#xE765;" /></NavigationViewItem.Icon>
+                        <NavigationViewItem.Icon><FontIcon Glyph="&#xE765;"/></NavigationViewItem.Icon>
                     </NavigationViewItem>
                     <NavigationViewItem Content="高级" Tag="advanced">
-                        <NavigationViewItem.Icon><FontIcon Glyph="&#xE713;" /></NavigationViewItem.Icon>
+                        <NavigationViewItem.Icon><FontIcon Glyph="&#xE713;"/></NavigationViewItem.Icon>
                     </NavigationViewItem>
                 </NavigationView.MenuItems>
 
                 <Grid>
                     <ScrollViewer x:Name="CommonPage" HorizontalContentAlignment="Stretch" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                         <StackPanel x:Name="CommonPageContent" Style="{StaticResource PageStackStyle}">
-                            <TextBlock Text="常用" Style="{StaticResource ZiliuTitleStyle}" />
-
-                            <TextBlock Text="默认状态" Style="{StaticResource SectionLabelStyle}" />
+                            <TextBlock Text="常用" Style="{StaticResource ZiliuTitleStyle}"/>
+                            <TextBlock Text="默认状态" Style="{StaticResource SectionLabelStyle}"/>
                             <Border Style="{StaticResource SettingsCardStyle}">
                                 <StackPanel>
-                                    <Border Padding="20,13"><Grid ColumnSpacing="24"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="简体 / 繁体" Style="{StaticResource ZiliuBodyStyle}" VerticalAlignment="Center"/><ComboBox x:Name="CharacterSetCombo" Grid.Column="1" MinWidth="150"><ComboBoxItem Content="简体"/><ComboBoxItem Content="繁体"/></ComboBox></Grid></Border>
-                                    <Border Height="1" Margin="20,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                                    <Border Padding="20,13"><Grid ColumnSpacing="24"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="半角 / 全角标点" Style="{StaticResource ZiliuBodyStyle}" VerticalAlignment="Center"/><ComboBox x:Name="PunctuationCombo" Grid.Column="1" MinWidth="150"><ComboBoxItem Content="半角"/><ComboBoxItem Content="全角"/></ComboBox></Grid></Border>
-                                    <Border Height="1" Margin="20,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                                    <Border Padding="20,13"><Grid ColumnSpacing="24"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="中文 / 英文" Style="{StaticResource ZiliuBodyStyle}" VerticalAlignment="Center"/><ComboBox x:Name="DefaultInputModeCombo" Grid.Column="1" MinWidth="150"><ComboBoxItem Content="中文"/><ComboBoxItem Content="英文"/></ComboBox></Grid></Border>
-                                    <Border Height="1" Margin="20,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                                    <Border Padding="20,13"><Grid ColumnSpacing="24"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="只显示全汉字候选" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="候选词中仅显示全部由汉字组成的内容" Style="{StaticResource RowHintStyle}"/></StackPanel><ToggleSwitch x:Name="ChineseCandidatesOnlyToggle" Grid.Column="1" OnContent="开" OffContent="关" VerticalAlignment="Center"/></Grid></Border>
+                                    <Border Style="{StaticResource RowStyle}">
+                                        <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xF2B7;" Style="{StaticResource RowIconStyle}"/>
+                                            <TextBlock Grid.Column="1" Text="简体 / 繁体" Style="{StaticResource ZiliuBodyStyle}" VerticalAlignment="Center"/>
+                                            <ComboBox x:Name="CharacterSetCombo" Grid.Column="2" MinWidth="168" VerticalAlignment="Center" AutomationProperties.Name="简体 / 繁体"><ComboBoxItem Content="简体"/><ComboBoxItem Content="繁体"/></ComboBox>
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource RowDividerStyle}"/>
+                                    <Border Style="{StaticResource RowStyle}">
+                                        <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xE8D2;" Style="{StaticResource RowIconStyle}"/>
+                                            <TextBlock Grid.Column="1" Text="半角 / 全角标点" Style="{StaticResource ZiliuBodyStyle}" VerticalAlignment="Center"/>
+                                            <ComboBox x:Name="PunctuationCombo" Grid.Column="2" MinWidth="168" VerticalAlignment="Center" AutomationProperties.Name="半角 / 全角标点"><ComboBoxItem Content="半角"/><ComboBoxItem Content="全角"/></ComboBox>
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource RowDividerStyle}"/>
+                                    <Border Style="{StaticResource RowStyle}">
+                                        <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xE774;" Style="{StaticResource RowIconStyle}"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="中文 / 英文" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="切换到字流时的初始输入状态" Style="{StaticResource RowHintStyle}"/></StackPanel>
+                                            <ComboBox x:Name="DefaultInputModeCombo" Grid.Column="2" MinWidth="168" VerticalAlignment="Center" AutomationProperties.Name="中文 / 英文"><ComboBoxItem Content="中文"/><ComboBoxItem Content="英文"/></ComboBox>
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource RowDividerStyle}"/>
+                                    <Border Style="{StaticResource RowStyle}">
+                                        <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xE71C;" Style="{StaticResource RowIconStyle}"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="只显示全汉字候选" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="候选词中仅显示全部由汉字组成的内容" Style="{StaticResource RowHintStyle}"/></StackPanel>
+                                            <ToggleSwitch x:Name="ChineseCandidatesOnlyToggle" Grid.Column="2" Style="{StaticResource RowToggleStyle}" AutomationProperties.Name="只显示全汉字候选"/>
+                                        </Grid>
+                                    </Border>
                                 </StackPanel>
                             </Border>
-
-                            <TextBlock Text="输入习惯" Style="{StaticResource SectionLabelStyle}" />
+                            <TextBlock Text="输入习惯" Style="{StaticResource SectionLabelStyle}"/>
                             <Border Style="{StaticResource SettingsCardStyle}">
                                 <StackPanel>
-                                    <Border Padding="20,13"><Grid ColumnSpacing="24"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="拼音方案" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="各方案的词库和学习记录互不影响；关闭本窗口后，回到输入框打字时切换" Style="{StaticResource RowHintStyle}" TextWrapping="Wrap"/></StackPanel><ComboBox x:Name="PinyinSchemeCombo" Grid.Column="1" MinWidth="150" AutomationProperties.Name="拼音方案"><ComboBoxItem Content="雾凇拼音"/><ComboBoxItem Content="白霜拼音"/><ComboBoxItem Content="万象拼音"/></ComboBox></Grid></Border>
-                                    <Border Height="1" Margin="20,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                                    <Border Padding="20,13"><Grid ColumnSpacing="24"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="首字母简拼" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="允许使用每个音节的首字母快速输入" Style="{StaticResource RowHintStyle}"/></StackPanel><ToggleSwitch x:Name="InitialismToggle" Grid.Column="1" OnContent="开" OffContent="关" VerticalAlignment="Center"/></Grid></Border>
-                                    <Border Height="1" Margin="20,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                                    <Border Padding="20,13"><Grid ColumnSpacing="24"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="拼音纠错" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="自动识别常见的拼音键入错误" Style="{StaticResource RowHintStyle}"/></StackPanel><ToggleSwitch x:Name="SpellingCorrectionToggle" Grid.Column="1" OnContent="开" OffContent="关" VerticalAlignment="Center"/></Grid></Border>
-                                    <Border Height="1" Margin="20,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                                    <Button x:Name="CorrectionSettingsButton" Padding="20,14" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Background="Transparent" BorderThickness="0"><Grid Width="Auto"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="拼音纠错设置" Style="{StaticResource ZiliuBodyStyle}"/><FontIcon Grid.Column="1" Glyph="&#xE76C;"/></Grid></Button>
-                                    <Border Height="1" Margin="20,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                                    <Button x:Name="FuzzySettingsButton" Padding="20,14" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Background="Transparent" BorderThickness="0"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="模糊音设置" Style="{StaticResource ZiliuBodyStyle}"/><FontIcon Grid.Column="1" Glyph="&#xE76C;"/></Grid></Button>
+                                    <Border Style="{StaticResource RowStyle}">
+                                        <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xE8F1;" Style="{StaticResource RowIconStyle}"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="拼音方案" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="各方案的词库和学习记录互不影响；关闭本窗口后，回到输入框打字时切换" Style="{StaticResource RowHintStyle}"/></StackPanel>
+                                            <ComboBox x:Name="PinyinSchemeCombo" Grid.Column="2" MinWidth="168" VerticalAlignment="Center" AutomationProperties.Name="拼音方案"><ComboBoxItem Content="雾凇拼音"/><ComboBoxItem Content="白霜拼音"/><ComboBoxItem Content="万象拼音"/></ComboBox>
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource RowDividerStyle}"/>
+                                    <Border Style="{StaticResource RowStyle}">
+                                        <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xE945;" Style="{StaticResource RowIconStyle}"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="首字母简拼" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="允许使用每个音节的首字母快速输入" Style="{StaticResource RowHintStyle}"/></StackPanel>
+                                            <ToggleSwitch x:Name="InitialismToggle" Grid.Column="2" Style="{StaticResource RowToggleStyle}" AutomationProperties.Name="首字母简拼"/>
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource RowDividerStyle}"/>
+                                    <Border Style="{StaticResource RowStyle}">
+                                        <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xE90F;" Style="{StaticResource RowIconStyle}"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="拼音纠错" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="自动识别常见的拼音键入错误" Style="{StaticResource RowHintStyle}"/></StackPanel>
+                                            <ToggleSwitch x:Name="SpellingCorrectionToggle" Grid.Column="2" Style="{StaticResource RowToggleStyle}" AutomationProperties.Name="拼音纠错"/>
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource RowDividerStyle}"/>
+                                    <Button x:Name="CorrectionSettingsButton" Style="{StaticResource RowButtonStyle}" AutomationProperties.Name="拼音纠错设置">
+                                        <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xE762;" Style="{StaticResource RowIconStyle}"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="拼音纠错设置" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="选择启用哪些纠错规则" Style="{StaticResource RowHintStyle}"/></StackPanel>
+                                            <FontIcon Grid.Column="3" Glyph="&#xE76C;" Style="{StaticResource ChevronStyle}"/>
+                                        </Grid>
+                                    </Button>
+                                    <Border Style="{StaticResource RowDividerStyle}"/>
+                                    <Button x:Name="FuzzySettingsButton" Style="{StaticResource RowButtonStyle}" AutomationProperties.Name="模糊音设置">
+                                        <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xE9E9;" Style="{StaticResource RowIconStyle}"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="模糊音设置" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="z = zh、l = n、an = ang 等" Style="{StaticResource RowHintStyle}"/></StackPanel>
+                                            <FontIcon Grid.Column="3" Glyph="&#xE76C;" Style="{StaticResource ChevronStyle}"/>
+                                        </Grid>
+                                    </Button>
                                 </StackPanel>
                             </Border>
-
-                            <TextBlock Text="标点符号" Style="{StaticResource SectionLabelStyle}" />
+                            <TextBlock Text="标点符号" Style="{StaticResource SectionLabelStyle}"/>
                             <Border Style="{StaticResource SettingsCardStyle}">
                                 <StackPanel>
-                                    <Border Padding="20,13"><Grid ColumnSpacing="24"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="自动补全成对标点" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="输入左引号、左括号或左书名号时自动补全右侧符号" Style="{StaticResource RowHintStyle}"/></StackPanel><ToggleSwitch x:Name="AutoPairToggle" Grid.Column="1" OnContent="开" OffContent="关" VerticalAlignment="Center"/></Grid></Border>
-                                    <Border Height="1" Margin="20,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                                    <Border Padding="20,13"><Grid ColumnSpacing="24"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="智能调整数字后标点" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="数字后的逗号和句号优先使用半角形式" Style="{StaticResource RowHintStyle}"/></StackPanel><ToggleSwitch x:Name="SmartNumericPunctuationToggle" Grid.Column="1" OnContent="开" OffContent="关" VerticalAlignment="Center"/></Grid></Border>
-                                    <Border Height="1" Margin="20,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                                    <Button x:Name="PunctuationSettingsButton" Padding="20,14" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Background="Transparent" BorderThickness="0"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="自定义标点" Style="{StaticResource ZiliuBodyStyle}"/><FontIcon Grid.Column="1" Glyph="&#xE76C;"/></Grid></Button>
+                                    <Border Style="{StaticResource RowStyle}">
+                                        <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xE943;" Style="{StaticResource RowIconStyle}"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="自动补全成对标点" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="输入左引号、左括号或左书名号时自动补全右侧符号" Style="{StaticResource RowHintStyle}"/></StackPanel>
+                                            <ToggleSwitch x:Name="AutoPairToggle" Grid.Column="2" Style="{StaticResource RowToggleStyle}" AutomationProperties.Name="自动补全成对标点"/>
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource RowDividerStyle}"/>
+                                    <Border Style="{StaticResource RowStyle}">
+                                        <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xE8EF;" Style="{StaticResource RowIconStyle}"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="智能调整数字后标点" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="数字后的逗号和句号优先使用半角形式" Style="{StaticResource RowHintStyle}"/></StackPanel>
+                                            <ToggleSwitch x:Name="SmartNumericPunctuationToggle" Grid.Column="2" Style="{StaticResource RowToggleStyle}" AutomationProperties.Name="智能调整数字后标点"/>
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource RowDividerStyle}"/>
+                                    <Button x:Name="PunctuationSettingsButton" Style="{StaticResource RowButtonStyle}" AutomationProperties.Name="标点对照表">
+                                        <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xE8FD;" Style="{StaticResource RowIconStyle}"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="标点对照表" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="查看每个键对应的中文标点" Style="{StaticResource RowHintStyle}"/></StackPanel>
+                                            <FontIcon Grid.Column="3" Glyph="&#xE76C;" Style="{StaticResource ChevronStyle}"/>
+                                        </Grid>
+                                    </Button>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
@@ -170,16 +286,16 @@
 
                     <ScrollViewer x:Name="CorrectionPage" Visibility="Collapsed" HorizontalContentAlignment="Stretch" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                         <StackPanel x:Name="CorrectionPageContent" Style="{StaticResource PageStackStyle}">
-                            <Button x:Name="CorrectionBackButton" Padding="8" Margin="-8,0,0,16" HorizontalAlignment="Left" Background="Transparent" BorderThickness="0"><StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72B;"/><TextBlock Text="返回常用"/></StackPanel></Button>
+                            <Button x:Name="CorrectionBackButton" Style="{StaticResource BackButtonStyle}" AutomationProperties.Name="返回常用"><StackPanel Orientation="Horizontal" Spacing="8"><FontIcon FontSize="13" Glyph="&#xE72B;"/><TextBlock Text="常用" Style="{StaticResource ZiliuBodyStyle}"/></StackPanel></Button>
                             <TextBlock Text="拼音纠错" Style="{StaticResource ZiliuTitleStyle}"/>
-                            <TextBlock Text="选择需要启用的常见纠错规则" Style="{StaticResource SectionLabelStyle}"/>
-                            <Border Style="{StaticResource SettingsCardStyle}" Padding="20,14">
-                                <StackPanel Spacing="14">
-                                    <CheckBox x:Name="CorrectionGnNgCheck" Content="gn ⇒ ng　　例如：lign ⇒ ling"/>
-                                    <CheckBox x:Name="CorrectionMgNgCheck" Content="mg ⇒ ng　　例如：homg ⇒ hong"/>
-                                    <CheckBox x:Name="CorrectionIouIuCheck" Content="iou ⇒ iu　　例如：qiou ⇒ qiu"/>
-                                    <CheckBox x:Name="CorrectionUeiUiCheck" Content="uei ⇒ ui　　例如：tuei ⇒ tui"/>
-                                    <CheckBox x:Name="CorrectionUenUnCheck" Content="uen ⇒ un　　例如：kuen ⇒ kun"/>
+                            <TextBlock Text="打成左边的拼法时，按右边的来认" Style="{StaticResource PageHintStyle}"/>
+                            <Border Margin="0,20,0,0" Style="{StaticResource SettingsCardStyle}">
+                                <StackPanel Padding="20,10">
+                                    <CheckBox x:Name="CorrectionGnNgCheck" Style="{StaticResource RuleCheckStyle}" AutomationProperties.Name="gn → ng"><StackPanel Orientation="Horizontal" Spacing="16"><TextBlock Text="gn → ng" Style="{StaticResource ZiliuBodyStyle}" MinWidth="88"/><TextBlock Text="例如 lign → ling" Style="{StaticResource RowHintStyle}" VerticalAlignment="Center"/></StackPanel></CheckBox>
+                                    <CheckBox x:Name="CorrectionMgNgCheck" Style="{StaticResource RuleCheckStyle}" AutomationProperties.Name="mg → ng"><StackPanel Orientation="Horizontal" Spacing="16"><TextBlock Text="mg → ng" Style="{StaticResource ZiliuBodyStyle}" MinWidth="88"/><TextBlock Text="例如 homg → hong" Style="{StaticResource RowHintStyle}" VerticalAlignment="Center"/></StackPanel></CheckBox>
+                                    <CheckBox x:Name="CorrectionIouIuCheck" Style="{StaticResource RuleCheckStyle}" AutomationProperties.Name="iou → iu"><StackPanel Orientation="Horizontal" Spacing="16"><TextBlock Text="iou → iu" Style="{StaticResource ZiliuBodyStyle}" MinWidth="88"/><TextBlock Text="例如 qiou → qiu" Style="{StaticResource RowHintStyle}" VerticalAlignment="Center"/></StackPanel></CheckBox>
+                                    <CheckBox x:Name="CorrectionUeiUiCheck" Style="{StaticResource RuleCheckStyle}" AutomationProperties.Name="uei → ui"><StackPanel Orientation="Horizontal" Spacing="16"><TextBlock Text="uei → ui" Style="{StaticResource ZiliuBodyStyle}" MinWidth="88"/><TextBlock Text="例如 tuei → tui" Style="{StaticResource RowHintStyle}" VerticalAlignment="Center"/></StackPanel></CheckBox>
+                                    <CheckBox x:Name="CorrectionUenUnCheck" Style="{StaticResource RuleCheckStyle}" AutomationProperties.Name="uen → un"><StackPanel Orientation="Horizontal" Spacing="16"><TextBlock Text="uen → un" Style="{StaticResource ZiliuBodyStyle}" MinWidth="88"/><TextBlock Text="例如 kuen → kun" Style="{StaticResource RowHintStyle}" VerticalAlignment="Center"/></StackPanel></CheckBox>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
@@ -187,17 +303,32 @@
 
                     <ScrollViewer x:Name="FuzzyPage" Visibility="Collapsed" HorizontalContentAlignment="Stretch" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                         <StackPanel x:Name="FuzzyPageContent" Style="{StaticResource PageStackStyle}">
-                            <Button x:Name="FuzzyBackButton" Padding="8" Margin="-8,0,0,16" HorizontalAlignment="Left" Background="Transparent" BorderThickness="0"><StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72B;"/><TextBlock Text="返回常用"/></StackPanel></Button>
+                            <Button x:Name="FuzzyBackButton" Style="{StaticResource BackButtonStyle}" AutomationProperties.Name="返回常用"><StackPanel Orientation="Horizontal" Spacing="8"><FontIcon FontSize="13" Glyph="&#xE72B;"/><TextBlock Text="常用" Style="{StaticResource ZiliuBodyStyle}"/></StackPanel></Button>
                             <TextBlock Text="模糊音" Style="{StaticResource ZiliuTitleStyle}"/>
-                            <TextBlock Text="请选择您希望使用的模糊音" Style="{StaticResource SectionLabelStyle}"/>
-                            <Border Style="{StaticResource SettingsCardStyle}" Padding="20,14">
-                                <Grid ColumnSpacing="36" RowSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                                    <CheckBox x:Name="FuzzyZZhCheck" Content="z = zh"/><CheckBox x:Name="FuzzyCChCheck" Grid.Column="1" Content="c = ch"/>
-                                    <CheckBox x:Name="FuzzySShCheck" Grid.Row="1" Content="s = sh"/><CheckBox x:Name="FuzzyLNCheck" Grid.Row="1" Grid.Column="1" Content="l = n"/>
-                                    <CheckBox x:Name="FuzzyFHCheck" Grid.Row="2" Content="f = h"/><CheckBox x:Name="FuzzyRLCheck" Grid.Row="2" Grid.Column="1" Content="r = l"/>
-                                    <CheckBox x:Name="FuzzyAnAngCheck" Grid.Row="3" Content="an = ang"/><CheckBox x:Name="FuzzyEnEngCheck" Grid.Row="3" Grid.Column="1" Content="en = eng"/>
-                                    <CheckBox x:Name="FuzzyInIngCheck" Grid.Row="4" Content="in = ing"/><CheckBox x:Name="FuzzyIanIangCheck" Grid.Row="4" Grid.Column="1" Content="ian = iang"/>
-                                    <CheckBox x:Name="FuzzyUanUangCheck" Grid.Row="5" Content="uan = uang"/>
+                            <TextBlock Text="勾选后，等号两边的音不再区分" Style="{StaticResource PageHintStyle}"/>
+                            <TextBlock Text="声母" Style="{StaticResource SectionLabelStyle}"/>
+                            <Border Style="{StaticResource SettingsCardStyle}">
+                                <Grid Padding="20,10" ColumnSpacing="24">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <CheckBox x:Name="FuzzyZZhCheck" Grid.Row="0" Grid.Column="0" Style="{StaticResource RuleCheckStyle}" Content="z = zh"/>
+                                    <CheckBox x:Name="FuzzyCChCheck" Grid.Row="0" Grid.Column="1" Style="{StaticResource RuleCheckStyle}" Content="c = ch"/>
+                                    <CheckBox x:Name="FuzzySShCheck" Grid.Row="0" Grid.Column="2" Style="{StaticResource RuleCheckStyle}" Content="s = sh"/>
+                                    <CheckBox x:Name="FuzzyLNCheck" Grid.Row="1" Grid.Column="0" Style="{StaticResource RuleCheckStyle}" Content="l = n"/>
+                                    <CheckBox x:Name="FuzzyFHCheck" Grid.Row="1" Grid.Column="1" Style="{StaticResource RuleCheckStyle}" Content="f = h"/>
+                                    <CheckBox x:Name="FuzzyRLCheck" Grid.Row="1" Grid.Column="2" Style="{StaticResource RuleCheckStyle}" Content="r = l"/>
+                                </Grid>
+                            </Border>
+                            <TextBlock Text="韵母" Style="{StaticResource SectionLabelStyle}"/>
+                            <Border Style="{StaticResource SettingsCardStyle}">
+                                <Grid Padding="20,10" ColumnSpacing="24">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <CheckBox x:Name="FuzzyAnAngCheck" Grid.Row="0" Grid.Column="0" Style="{StaticResource RuleCheckStyle}" Content="an = ang"/>
+                                    <CheckBox x:Name="FuzzyEnEngCheck" Grid.Row="0" Grid.Column="1" Style="{StaticResource RuleCheckStyle}" Content="en = eng"/>
+                                    <CheckBox x:Name="FuzzyInIngCheck" Grid.Row="0" Grid.Column="2" Style="{StaticResource RuleCheckStyle}" Content="in = ing"/>
+                                    <CheckBox x:Name="FuzzyIanIangCheck" Grid.Row="1" Grid.Column="0" Style="{StaticResource RuleCheckStyle}" Content="ian = iang"/>
+                                    <CheckBox x:Name="FuzzyUanUangCheck" Grid.Row="1" Grid.Column="1" Style="{StaticResource RuleCheckStyle}" Content="uan = uang"/>
                                 </Grid>
                             </Border>
                         </StackPanel>
@@ -205,19 +336,25 @@
 
                     <ScrollViewer x:Name="PunctuationPage" Visibility="Collapsed" HorizontalContentAlignment="Stretch" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                         <StackPanel x:Name="PunctuationPageContent" Style="{StaticResource PageStackStyle}">
-                            <Button x:Name="PunctuationBackButton" Padding="8" Margin="-8,0,0,16" HorizontalAlignment="Left" Background="Transparent" BorderThickness="0"><StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72B;"/><TextBlock Text="返回常用"/></StackPanel></Button>
-                            <TextBlock Text="自定义标点" Style="{StaticResource ZiliuTitleStyle}"/>
-                            <TextBlock Text="当前中文标点映射" Style="{StaticResource SectionLabelStyle}"/>
-                            <Border Style="{StaticResource SettingsCardStyle}" Padding="20,16">
-                                <Grid ColumnSpacing="18" RowSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="0.7*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                                    <TextBlock Text="名称" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Grid.Column="1" Text="键" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Grid.Column="2" Text="中文半角" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Grid.Column="3" Text="中文全角" Style="{StaticResource ZiliuBodyStyle}"/>
-                                    <TextBlock Grid.Row="1" Text="单引号"/><TextBlock Grid.Row="1" Grid.Column="1" Text="'"/><TextBlock Grid.Row="1" Grid.Column="2" Text="'"/><TextBlock Grid.Row="1" Grid.Column="3" Text="‘ ’"/>
-                                    <TextBlock Grid.Row="2" Text="逗号"/><TextBlock Grid.Row="2" Grid.Column="1" Text=","/><TextBlock Grid.Row="2" Grid.Column="2" Text=","/><TextBlock Grid.Row="2" Grid.Column="3" Text="，"/>
-                                    <TextBlock Grid.Row="3" Text="句号"/><TextBlock Grid.Row="3" Grid.Column="1" Text="."/><TextBlock Grid.Row="3" Grid.Column="2" Text="."/><TextBlock Grid.Row="3" Grid.Column="3" Text="。"/>
-                                    <TextBlock Grid.Row="4" Text="分号"/><TextBlock Grid.Row="4" Grid.Column="1" Text=";"/><TextBlock Grid.Row="4" Grid.Column="2" Text=";"/><TextBlock Grid.Row="4" Grid.Column="3" Text="；"/>
-                                    <TextBlock Grid.Row="5" Text="左方括号"/><TextBlock Grid.Row="5" Grid.Column="1" Text="["/><TextBlock Grid.Row="5" Grid.Column="2" Text="["/><TextBlock Grid.Row="5" Grid.Column="3" Text="【"/>
-                                    <TextBlock Grid.Row="6" Text="右方括号"/><TextBlock Grid.Row="6" Grid.Column="1" Text="]"/><TextBlock Grid.Row="6" Grid.Column="2" Text="]"/><TextBlock Grid.Row="6" Grid.Column="3" Text="】"/>
-                                </Grid>
+                            <Button x:Name="PunctuationBackButton" Style="{StaticResource BackButtonStyle}" AutomationProperties.Name="返回常用"><StackPanel Orientation="Horizontal" Spacing="8"><FontIcon FontSize="13" Glyph="&#xE72B;"/><TextBlock Text="常用" Style="{StaticResource ZiliuBodyStyle}"/></StackPanel></Button>
+                            <TextBlock Text="标点对照表" Style="{StaticResource ZiliuTitleStyle}"/>
+                            <TextBlock Text="中文状态下，每个键打出的标点" Style="{StaticResource PageHintStyle}"/>
+                            <Border Margin="0,20,0,0" Style="{StaticResource SettingsCardStyle}">
+                                <StackPanel>
+                                    <Grid Padding="20,11" ColumnSpacing="18"><Grid.ColumnDefinitions><ColumnDefinition Width="1.4*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Grid.Column="0" Text="名称" Style="{StaticResource RowHintStyle}"/><TextBlock Grid.Column="1" Text="键" Style="{StaticResource RowHintStyle}"/><TextBlock Grid.Column="2" Text="半角" Style="{StaticResource RowHintStyle}"/><TextBlock Grid.Column="3" Text="全角" Style="{StaticResource RowHintStyle}"/></Grid>
+                                    <Border Style="{StaticResource RowDividerStyle}" Margin="0"/>
+                                    <Grid Padding="20,11" ColumnSpacing="18"><Grid.ColumnDefinitions><ColumnDefinition Width="1.4*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Grid.Column="0" Text="单引号" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Grid.Column="1" Text="'" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Grid.Column="2" Text="'" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Grid.Column="3" Text="‘ ’" Style="{StaticResource ZiliuBodyStyle}"/></Grid>
+                                    <Border Style="{StaticResource RowDividerStyle}" Margin="0"/>
+                                    <Grid Padding="20,11" ColumnSpacing="18"><Grid.ColumnDefinitions><ColumnDefinition Width="1.4*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Grid.Column="0" Text="逗号" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Grid.Column="1" Text="," Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Grid.Column="2" Text="," Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Grid.Column="3" Text="，" Style="{StaticResource ZiliuBodyStyle}"/></Grid>
+                                    <Border Style="{StaticResource RowDividerStyle}" Margin="0"/>
+                                    <Grid Padding="20,11" ColumnSpacing="18"><Grid.ColumnDefinitions><ColumnDefinition Width="1.4*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Grid.Column="0" Text="句号" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Grid.Column="1" Text="." Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Grid.Column="2" Text="." Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Grid.Column="3" Text="。" Style="{StaticResource ZiliuBodyStyle}"/></Grid>
+                                    <Border Style="{StaticResource RowDividerStyle}" Margin="0"/>
+                                    <Grid Padding="20,11" ColumnSpacing="18"><Grid.ColumnDefinitions><ColumnDefinition Width="1.4*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Grid.Column="0" Text="分号" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Grid.Column="1" Text=";" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Grid.Column="2" Text=";" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Grid.Column="3" Text="；" Style="{StaticResource ZiliuBodyStyle}"/></Grid>
+                                    <Border Style="{StaticResource RowDividerStyle}" Margin="0"/>
+                                    <Grid Padding="20,11" ColumnSpacing="18"><Grid.ColumnDefinitions><ColumnDefinition Width="1.4*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Grid.Column="0" Text="左方括号" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Grid.Column="1" Text="[" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Grid.Column="2" Text="[" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Grid.Column="3" Text="【" Style="{StaticResource ZiliuBodyStyle}"/></Grid>
+                                    <Border Style="{StaticResource RowDividerStyle}" Margin="0"/>
+                                    <Grid Padding="20,11" ColumnSpacing="18"><Grid.ColumnDefinitions><ColumnDefinition Width="1.4*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Grid.Column="0" Text="右方括号" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Grid.Column="1" Text="]" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Grid.Column="2" Text="]" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Grid.Column="3" Text="】" Style="{StaticResource ZiliuBodyStyle}"/></Grid>
+                                </StackPanel>
                             </Border>
                         </StackPanel>
                     </ScrollViewer>
@@ -225,110 +362,153 @@
                     <ScrollViewer x:Name="AppearancePage" Visibility="Collapsed" HorizontalContentAlignment="Stretch" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                         <StackPanel x:Name="AppearancePageContent" Style="{StaticResource PageStackStyle}">
                             <TextBlock Text="外观" Style="{StaticResource ZiliuTitleStyle}"/>
-                            <Border x:Name="CandidatePreviewSection"
-                                    Margin="0,22,0,0"
-                                    Padding="28"
-                                    CornerRadius="12"
-                                    Background="{ThemeResource LayerFillColorAltBrush}">
-                                <Grid x:Name="CandidatePreviewHost" Height="220">
-                                    <StackPanel x:Name="CandidatePreviewUnavailable"
-                                                HorizontalAlignment="Center"
-                                                VerticalAlignment="Center"
-                                                Spacing="8"
-                                                AutomationProperties.Name="候选窗口预览暂不可用">
-                                        <FontIcon FontSize="24"
-                                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                  Glyph="&#xE7BA;"/>
-                                        <TextBlock Text="候选窗口预览暂不可用"
-                                                   Style="{StaticResource ZiliuBodyStyle}"
-                                                   HorizontalAlignment="Center"/>
-                                        <TextBlock Text="设置仍会正常应用到输入法"
-                                                   Style="{StaticResource RowHintStyle}"
-                                                   HorizontalAlignment="Center"/>
-                                    </StackPanel>
-                                    <Border x:Name="CandidatePreviewWindow" Visibility="Collapsed" HorizontalAlignment="Center" BorderThickness="1" CornerRadius="10">
-                                        <StackPanel x:Name="CandidatePreviewContent"/>
-                                    </Border>
-                                </Grid>
-                            </Border>
-                            <TextBlock Text="个性化" Style="{StaticResource SectionLabelStyle}"/>
-                            <Border Style="{StaticResource SettingsCardStyle}"><StackPanel>
-                                <Border Padding="20,13"><Grid ColumnSpacing="24"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="模式选择" Style="{StaticResource ZiliuBodyStyle}" VerticalAlignment="Center"/><ComboBox x:Name="ThemeCombo" Grid.Column="1" MinWidth="180"><ComboBoxItem Content="跟随系统"/><ComboBoxItem Content="浅色"/><ComboBoxItem Content="深色"/></ComboBox></Grid></Border>
-                            </StackPanel></Border>
-                            <TextBlock Text="主题" Style="{StaticResource SectionLabelStyle}"/>
-                            <Border Style="{StaticResource SettingsCardStyle}"><StackPanel>
-                                <Button x:Name="ThemeSettingsButton" Padding="20,14" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Background="Transparent" BorderThickness="0">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                        <TextBlock Text="主题" Style="{StaticResource ZiliuBodyStyle}"/>
-                                        <FontIcon Grid.Column="1" Glyph="&#xE76C;"/>
+                            <Border x:Name="CandidatePreviewSection" Margin="0,20,0,0" Padding="24,14,24,24" CornerRadius="12"
+                                    Background="{ThemeResource PreviewBackdropBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="实时预览" Style="{StaticResource RowHintStyle}"/>
+                                    <Grid x:Name="CandidatePreviewHost" Height="180">
+                                        <StackPanel x:Name="CandidatePreviewUnavailable" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" AutomationProperties.Name="候选窗口预览暂不可用">
+                                            <FontIcon FontSize="24" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE7BA;"/>
+                                            <TextBlock Text="候选窗口预览暂不可用" Style="{StaticResource ZiliuBodyStyle}" HorizontalAlignment="Center"/>
+                                            <TextBlock Text="设置仍会正常应用到输入法" Style="{StaticResource RowHintStyle}" HorizontalAlignment="Center"/>
+                                        </StackPanel>
+                                        <Border x:Name="CandidatePreviewWindow" Visibility="Collapsed" HorizontalAlignment="Center" BorderThickness="1" CornerRadius="10">
+                                            <StackPanel x:Name="CandidatePreviewContent"/>
+                                        </Border>
                                     </Grid>
-                                </Button>
-                                <Border Height="1" Margin="20,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                                <Border Padding="20,13"><Grid ColumnSpacing="24"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="自定义皮肤大小跟随 Windows 缩放" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="关闭后自定义皮肤始终以 100% 物理尺寸显示" Style="{StaticResource RowHintStyle}"/></StackPanel><ToggleSwitch x:Name="CustomThemeScaleToggle" Grid.Column="1" OnContent="开" OffContent="关" VerticalAlignment="Center"/></Grid></Border>
-                            </StackPanel></Border>
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Text="主题" Style="{StaticResource SectionLabelStyle}"/>
+                            <Border Style="{StaticResource SettingsCardStyle}">
+                                <StackPanel>
+                                    <Button x:Name="ThemeSettingsButton" Style="{StaticResource RowButtonStyle}" AutomationProperties.Name="主题">
+                                        <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xE790;" Style="{StaticResource RowIconStyle}"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="主题" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="更换候选窗口的皮肤，或导入搜狗皮肤" Style="{StaticResource RowHintStyle}"/></StackPanel>
+                                            <TextBlock x:Name="ActiveThemeName" Grid.Column="2" MaxWidth="240" Style="{StaticResource RowHintStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                            <FontIcon Grid.Column="3" Glyph="&#xE76C;" Style="{StaticResource ChevronStyle}"/>
+                                        </Grid>
+                                    </Button>
+                                    <Border Style="{StaticResource RowDividerStyle}"/>
+                                    <Border Style="{StaticResource RowStyle}">
+                                        <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xE793;" Style="{StaticResource RowIconStyle}"/>
+                                            <TextBlock Grid.Column="1" Text="深浅模式" Style="{StaticResource ZiliuBodyStyle}" VerticalAlignment="Center"/>
+                                            <ComboBox x:Name="ThemeCombo" Grid.Column="2" MinWidth="168" VerticalAlignment="Center" AutomationProperties.Name="深浅模式"><ComboBoxItem Content="跟随系统"/><ComboBoxItem Content="浅色"/><ComboBoxItem Content="深色"/></ComboBox>
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource RowDividerStyle}"/>
+                                    <Border Style="{StaticResource RowStyle}">
+                                        <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xE7F4;" Style="{StaticResource RowIconStyle}"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="皮肤大小跟随 Windows 缩放" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="关闭后，皮肤始终以 100% 物理尺寸显示" Style="{StaticResource RowHintStyle}"/></StackPanel>
+                                            <ToggleSwitch x:Name="CustomThemeScaleToggle" Grid.Column="2" Style="{StaticResource RowToggleStyle}" AutomationProperties.Name="皮肤大小跟随 Windows 缩放"/>
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
                             <TextBlock Text="候选显示" Style="{StaticResource SectionLabelStyle}"/>
-                            <Border Style="{StaticResource SettingsCardStyle}"><StackPanel>
-                                <Border Padding="20,13"><Grid ColumnSpacing="24"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="横排 / 竖排" Style="{StaticResource ZiliuBodyStyle}" VerticalAlignment="Center"/><ComboBox x:Name="LayoutCombo" Grid.Column="1" MinWidth="180"><ComboBoxItem Content="横排"/><ComboBoxItem Content="竖排"/></ComboBox></Grid></Border>
-                                <Border Height="1" Margin="20,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                                <Border Padding="20,13"><Grid ColumnSpacing="24"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="候选项数" Style="{StaticResource ZiliuBodyStyle}" VerticalAlignment="Center"/><ComboBox x:Name="CandidateCountCombo" Grid.Column="1" MinWidth="180"><ComboBoxItem Content="3"/><ComboBoxItem Content="4"/><ComboBoxItem Content="5"/><ComboBoxItem Content="6"/><ComboBoxItem Content="7"/><ComboBoxItem Content="8"/><ComboBoxItem Content="9"/></ComboBox></Grid></Border>
-                                <Border Height="1" Margin="20,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                                <Border Padding="20,13"><Grid ColumnSpacing="24"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="候选翻页模式" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="多行模式仅在横排时生效" Style="{StaticResource RowHintStyle}"/></StackPanel><ComboBox x:Name="CandidatePageModeCombo" Grid.Column="1" MinWidth="180"><ComboBoxItem Content="单行"/><ComboBoxItem Content="多行"/></ComboBox></Grid></Border>
-                            </StackPanel></Border>
+                            <Border Style="{StaticResource SettingsCardStyle}">
+                                <StackPanel>
+                                    <Border Style="{StaticResource RowStyle}">
+                                        <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xE8AB;" Style="{StaticResource RowIconStyle}"/>
+                                            <TextBlock Grid.Column="1" Text="横排 / 竖排" Style="{StaticResource ZiliuBodyStyle}" VerticalAlignment="Center"/>
+                                            <ComboBox x:Name="LayoutCombo" Grid.Column="2" MinWidth="168" VerticalAlignment="Center" AutomationProperties.Name="横排 / 竖排"><ComboBoxItem Content="横排"/><ComboBoxItem Content="竖排"/></ComboBox>
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource RowDividerStyle}"/>
+                                    <Border Style="{StaticResource RowStyle}">
+                                        <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xE8EF;" Style="{StaticResource RowIconStyle}"/>
+                                            <TextBlock Grid.Column="1" Text="候选项数" Style="{StaticResource ZiliuBodyStyle}" VerticalAlignment="Center"/>
+                                            <ComboBox x:Name="CandidateCountCombo" Grid.Column="2" MinWidth="168" VerticalAlignment="Center" AutomationProperties.Name="候选项数"><ComboBoxItem Content="3"/><ComboBoxItem Content="4"/><ComboBoxItem Content="5"/><ComboBoxItem Content="6"/><ComboBoxItem Content="7"/><ComboBoxItem Content="8"/><ComboBoxItem Content="9"/></ComboBox>
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource RowDividerStyle}"/>
+                                    <Border Style="{StaticResource RowStyle}">
+                                        <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xE7C4;" Style="{StaticResource RowIconStyle}"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="候选翻页模式" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="多行模式仅在横排时生效" Style="{StaticResource RowHintStyle}"/></StackPanel>
+                                            <ComboBox x:Name="CandidatePageModeCombo" Grid.Column="2" MinWidth="168" VerticalAlignment="Center" AutomationProperties.Name="候选翻页模式"><ComboBoxItem Content="单行"/><ComboBoxItem Content="多行"/></ComboBox>
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
                             <TextBlock Text="候选窗口样式" Style="{StaticResource SectionLabelStyle}"/>
-                            <TextBlock x:Name="CandidateWindowStyleCustomThemeHint" Text="使用自定义皮肤时不支持更改候选窗口样式" Style="{StaticResource RowHintStyle}" Margin="0,0,0,8" Visibility="Collapsed"/>
-                            <Border x:Name="CandidateWindowStyleCard" Style="{StaticResource SettingsCardStyle}"><StackPanel>
-                                <Border Padding="20,13"><Grid ColumnSpacing="24"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="更换颜色" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="分别设置拼音串、焦点候选、其他候选和背景颜色" Style="{StaticResource RowHintStyle}"/></StackPanel><ToggleSwitch x:Name="CustomColorsToggle" Grid.Column="1" OnContent="开" OffContent="关" VerticalAlignment="Center"/></Grid></Border>
-                                <Border Height="1" Margin="20,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                                <Grid x:Name="CandidateColorControls" Margin="20,14" ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition x:Name="CandidateColorColumn2" Width="*"/><ColumnDefinition x:Name="CandidateColorColumn3" Width="*"/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                                    <DropDownButton x:Name="PreeditColorButton" HorizontalAlignment="Stretch"><StackPanel Orientation="Horizontal" Spacing="8"><Rectangle x:Name="PreeditColorSwatch" Width="16" Height="16" RadiusX="3" RadiusY="3"/><TextBlock Text="拼音串"/></StackPanel><DropDownButton.Flyout><Flyout><ColorPicker x:Name="PreeditColorPicker" IsAlphaEnabled="False" IsColorSpectrumVisible="True" IsColorPreviewVisible="True" IsColorSliderVisible="True" IsMoreButtonVisible="False"/></Flyout></DropDownButton.Flyout></DropDownButton>
-                                    <DropDownButton x:Name="HighlightedColorButton" Grid.Column="1" HorizontalAlignment="Stretch"><StackPanel Orientation="Horizontal" Spacing="8"><Rectangle x:Name="HighlightedColorSwatch" Width="16" Height="16" RadiusX="3" RadiusY="3"/><TextBlock Text="焦点候选"/></StackPanel><DropDownButton.Flyout><Flyout><ColorPicker x:Name="HighlightedColorPicker" IsAlphaEnabled="False" IsColorSpectrumVisible="True" IsColorPreviewVisible="True" IsColorSliderVisible="True" IsMoreButtonVisible="False"/></Flyout></DropDownButton.Flyout></DropDownButton>
-                                    <DropDownButton x:Name="CandidateTextColorButton" Grid.Column="2" HorizontalAlignment="Stretch"><StackPanel Orientation="Horizontal" Spacing="8"><Rectangle x:Name="CandidateTextColorSwatch" Width="16" Height="16" RadiusX="3" RadiusY="3"/><TextBlock Text="其他候选"/></StackPanel><DropDownButton.Flyout><Flyout><ColorPicker x:Name="CandidateTextColorPicker" IsAlphaEnabled="False" IsColorSpectrumVisible="True" IsColorPreviewVisible="True" IsColorSliderVisible="True" IsMoreButtonVisible="False"/></Flyout></DropDownButton.Flyout></DropDownButton>
-                                    <DropDownButton x:Name="BackgroundColorButton" Grid.Column="3" HorizontalAlignment="Stretch"><StackPanel Orientation="Horizontal" Spacing="8"><Rectangle x:Name="BackgroundColorSwatch" Width="16" Height="16" RadiusX="3" RadiusY="3"/><TextBlock Text="背景"/></StackPanel><DropDownButton.Flyout><Flyout><ColorPicker x:Name="BackgroundColorPicker" IsAlphaEnabled="False" IsColorSpectrumVisible="True" IsColorPreviewVisible="True" IsColorSliderVisible="True" IsMoreButtonVisible="False"/></Flyout></DropDownButton.Flyout></DropDownButton>
-                                </Grid>
-                                <Border Height="1" Margin="20,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                                <Border Padding="20,13"><Grid ColumnSpacing="24"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="更换字体" Style="{StaticResource ZiliuBodyStyle}" VerticalAlignment="Center"/><ToggleSwitch x:Name="CustomFontsToggle" Grid.Column="1" OnContent="开" OffContent="关" VerticalAlignment="Center"/></Grid></Border>
-                                <Grid x:Name="CandidateFontsGrid" Margin="20,0,20,14" ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="CandidateFontsSecondColumn" Width="*"/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><StackPanel x:Name="CandidateChineseFontPanel" Spacing="6"><TextBlock Text="中文" Style="{StaticResource RowHintStyle}"/><ComboBox x:Name="CandidateChineseFontCombo" MaxDropDownHeight="420" HorizontalAlignment="Stretch"/></StackPanel><StackPanel x:Name="CandidateEnglishFontPanel" Grid.Column="1" Spacing="6"><TextBlock Text="英文" Style="{StaticResource RowHintStyle}"/><ComboBox x:Name="CandidateEnglishFontCombo" MaxDropDownHeight="420" HorizontalAlignment="Stretch"/></StackPanel></Grid>
-                                <Border Height="1" Margin="20,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                                <Border Padding="20,13"><Grid x:Name="CandidateFontSizeGrid" ColumnSpacing="24" RowSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition x:Name="CandidateFontSizeThirdColumn" Width="Auto"/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><TextBlock Text="更换字号" Style="{StaticResource ZiliuBodyStyle}" VerticalAlignment="Center"/><ComboBox x:Name="CandidateFontSizeCombo" Grid.Column="1" MinWidth="130"><ComboBoxItem Content="14 px"/><ComboBoxItem Content="15 px"/><ComboBoxItem Content="16 px"/><ComboBoxItem Content="17 px"/><ComboBoxItem Content="18 px"/><ComboBoxItem Content="19 px"/><ComboBoxItem Content="20 px"/><ComboBoxItem Content="21 px"/><ComboBoxItem Content="22 px"/><ComboBoxItem Content="23 px"/><ComboBoxItem Content="24 px"/></ComboBox><ToggleSwitch x:Name="CustomFontSizeToggle" Grid.Column="2" Margin="12,0,0,0" OnContent="开" OffContent="关" VerticalAlignment="Center"/></Grid></Border>
-                                <Border Height="1" Margin="20,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                                <Border Padding="20,13"><Grid ColumnSpacing="24"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="皮肤随字体缩放" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="字号变化时同步调整候选窗口的间距和高度" Style="{StaticResource RowHintStyle}"/></StackPanel><ToggleSwitch x:Name="CandidateScaleToggle" Grid.Column="1" OnContent="开" OffContent="关" VerticalAlignment="Center"/></Grid></Border>
-                            </StackPanel></Border>
-                            <Button x:Name="ResetAppearanceButton" Margin="0,20,0,0" HorizontalAlignment="Center" Content="恢复外观默认设置"/>
-                            <InfoBar x:Name="AppearanceInfoBar"
-                                     Margin="0,12,0,0"
-                                     IsOpen="False"
-                                     IsClosable="True"/>
+                            <Border x:Name="CandidateWindowStyleCustomThemeHint" Visibility="Collapsed" Style="{StaticResource SettingsCardStyle}">
+                                <Border Style="{StaticResource RowStyle}">
+                                    <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <FontIcon Glyph="&#xE946;" Style="{StaticResource RowIconStyle}"/>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="颜色、字体和字号由当前皮肤决定" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="想自己调整，请先在“主题”里换回字流默认" Style="{StaticResource RowHintStyle}"/></StackPanel>
+                                    </Grid>
+                                </Border>
+                            </Border>
+                            <Border x:Name="CandidateWindowStyleCard" Style="{StaticResource SettingsCardStyle}">
+                                <StackPanel>
+                                    <StackPanel.ChildrenTransitions><TransitionCollection><RepositionThemeTransition/></TransitionCollection></StackPanel.ChildrenTransitions>
+                                    <Border Style="{StaticResource RowStyle}">
+                                        <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xE771;" Style="{StaticResource RowIconStyle}"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="更换颜色" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="分别设置拼音串、焦点候选、其他候选和背景颜色" Style="{StaticResource RowHintStyle}"/></StackPanel>
+                                            <ToggleSwitch x:Name="CustomColorsToggle" Grid.Column="2" Style="{StaticResource RowToggleStyle}" AutomationProperties.Name="更换颜色"/>
+                                        </Grid>
+                                    </Border>
+                                    <Grid x:Name="CandidateColorControls" Margin="56,0,20,16" ColumnSpacing="10">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <DropDownButton x:Name="PreeditColorButton" Grid.Column="0" Padding="8,5" HorizontalAlignment="Stretch" AutomationProperties.Name="拼音串颜色"><StackPanel Orientation="Horizontal" Spacing="6"><Ellipse x:Name="PreeditColorSwatch" Width="16" Height="16" Stroke="{ThemeResource ControlStrongStrokeColorDefaultBrush}" StrokeThickness="1"/><TextBlock Text="拼音串" Style="{StaticResource ZiliuBodyStyle}"/></StackPanel><DropDownButton.Flyout><Flyout><ColorPicker x:Name="PreeditColorPicker" IsAlphaEnabled="False" IsColorSpectrumVisible="True" IsColorPreviewVisible="True" IsColorSliderVisible="True" IsMoreButtonVisible="False"/></Flyout></DropDownButton.Flyout></DropDownButton>
+                                        <DropDownButton x:Name="HighlightedColorButton" Grid.Column="1" Padding="8,5" HorizontalAlignment="Stretch" AutomationProperties.Name="焦点候选颜色"><StackPanel Orientation="Horizontal" Spacing="6"><Ellipse x:Name="HighlightedColorSwatch" Width="16" Height="16" Stroke="{ThemeResource ControlStrongStrokeColorDefaultBrush}" StrokeThickness="1"/><TextBlock Text="焦点候选" Style="{StaticResource ZiliuBodyStyle}"/></StackPanel><DropDownButton.Flyout><Flyout><ColorPicker x:Name="HighlightedColorPicker" IsAlphaEnabled="False" IsColorSpectrumVisible="True" IsColorPreviewVisible="True" IsColorSliderVisible="True" IsMoreButtonVisible="False"/></Flyout></DropDownButton.Flyout></DropDownButton>
+                                        <DropDownButton x:Name="CandidateTextColorButton" Grid.Column="2" Padding="8,5" HorizontalAlignment="Stretch" AutomationProperties.Name="其他候选颜色"><StackPanel Orientation="Horizontal" Spacing="6"><Ellipse x:Name="CandidateTextColorSwatch" Width="16" Height="16" Stroke="{ThemeResource ControlStrongStrokeColorDefaultBrush}" StrokeThickness="1"/><TextBlock Text="其他候选" Style="{StaticResource ZiliuBodyStyle}"/></StackPanel><DropDownButton.Flyout><Flyout><ColorPicker x:Name="CandidateTextColorPicker" IsAlphaEnabled="False" IsColorSpectrumVisible="True" IsColorPreviewVisible="True" IsColorSliderVisible="True" IsMoreButtonVisible="False"/></Flyout></DropDownButton.Flyout></DropDownButton>
+                                        <DropDownButton x:Name="BackgroundColorButton" Grid.Column="3" Padding="8,5" HorizontalAlignment="Stretch" AutomationProperties.Name="背景颜色"><StackPanel Orientation="Horizontal" Spacing="6"><Ellipse x:Name="BackgroundColorSwatch" Width="16" Height="16" Stroke="{ThemeResource ControlStrongStrokeColorDefaultBrush}" StrokeThickness="1"/><TextBlock Text="背景" Style="{StaticResource ZiliuBodyStyle}"/></StackPanel><DropDownButton.Flyout><Flyout><ColorPicker x:Name="BackgroundColorPicker" IsAlphaEnabled="False" IsColorSpectrumVisible="True" IsColorPreviewVisible="True" IsColorSliderVisible="True" IsMoreButtonVisible="False"/></Flyout></DropDownButton.Flyout></DropDownButton>
+                                    </Grid>
+                                    <Border Style="{StaticResource RowDividerStyle}"/>
+                                    <Border Style="{StaticResource RowStyle}">
+                                        <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xE8D2;" Style="{StaticResource RowIconStyle}"/>
+                                            <TextBlock Grid.Column="1" Text="更换字体" Style="{StaticResource ZiliuBodyStyle}" VerticalAlignment="Center"/>
+                                            <ToggleSwitch x:Name="CustomFontsToggle" Grid.Column="2" Style="{StaticResource RowToggleStyle}" AutomationProperties.Name="更换字体"/>
+                                        </Grid>
+                                    </Border>
+                                    <Grid x:Name="CandidateFontsGrid" Margin="56,0,20,16" ColumnSpacing="16">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Spacing="6"><TextBlock Text="中文" Style="{StaticResource RowHintStyle}"/><ComboBox x:Name="CandidateChineseFontCombo" MaxDropDownHeight="420" HorizontalAlignment="Stretch" AutomationProperties.Name="中文字体"/></StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="6"><TextBlock Text="英文" Style="{StaticResource RowHintStyle}"/><ComboBox x:Name="CandidateEnglishFontCombo" MaxDropDownHeight="420" HorizontalAlignment="Stretch" AutomationProperties.Name="英文字体"/></StackPanel>
+                                    </Grid>
+                                    <Border Style="{StaticResource RowDividerStyle}"/>
+                                    <Border Style="{StaticResource RowStyle}">
+                                        <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xE8E9;" Style="{StaticResource RowIconStyle}"/>
+                                            <TextBlock Grid.Column="1" Text="更换字号" Style="{StaticResource ZiliuBodyStyle}" VerticalAlignment="Center"/>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="16"><ComboBox x:Name="CandidateFontSizeCombo" MinWidth="112" VerticalAlignment="Center" AutomationProperties.Name="字号"><ComboBoxItem Content="14 px"/><ComboBoxItem Content="15 px"/><ComboBoxItem Content="16 px"/><ComboBoxItem Content="17 px"/><ComboBoxItem Content="18 px"/><ComboBoxItem Content="19 px"/><ComboBoxItem Content="20 px"/><ComboBoxItem Content="21 px"/><ComboBoxItem Content="22 px"/><ComboBoxItem Content="23 px"/><ComboBoxItem Content="24 px"/></ComboBox><ToggleSwitch x:Name="CustomFontSizeToggle" Style="{StaticResource RowToggleStyle}" AutomationProperties.Name="更换字号"/></StackPanel>
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource RowDividerStyle}"/>
+                                    <Border Style="{StaticResource RowStyle}">
+                                        <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xE740;" Style="{StaticResource RowIconStyle}"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="窗口随字号缩放" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="字号变化时同步调整候选窗口的间距和高度" Style="{StaticResource RowHintStyle}"/></StackPanel>
+                                            <ToggleSwitch x:Name="CandidateScaleToggle" Grid.Column="2" Style="{StaticResource RowToggleStyle}" AutomationProperties.Name="窗口随字号缩放"/>
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                            <InfoBar x:Name="AppearanceInfoBar" Margin="0,16,0,0" IsOpen="False" IsClosable="True"/>
+                            <Button x:Name="ResetAppearanceButton" Margin="0,24,0,0" HorizontalAlignment="Left"><StackPanel Orientation="Horizontal" Spacing="8"><FontIcon FontSize="14" Glyph="&#xE777;"/><TextBlock Text="恢复外观默认设置" Style="{StaticResource ZiliuBodyStyle}"/></StackPanel></Button>
                         </StackPanel>
                     </ScrollViewer>
 
-                    <ScrollViewer x:Name="ThemePage"
-                                  Visibility="Collapsed"
-                                  HorizontalContentAlignment="Stretch"
-                                  HorizontalScrollMode="Disabled"
-                                  HorizontalScrollBarVisibility="Disabled"
-                                  VerticalScrollBarVisibility="Auto">
-                        <StackPanel x:Name="ThemePageContent" Style="{StaticResource PageStackStyle}" MaxWidth="760">
-                            <Button x:Name="ThemeBackButton" Padding="6,4" Margin="-6,0,0,18" HorizontalAlignment="Left" Background="Transparent" BorderThickness="0">
-                                <StackPanel Orientation="Horizontal" Spacing="7">
-                                    <FontIcon FontSize="14" Glyph="&#xE72B;"/>
-                                    <TextBlock Text="返回外观"/>
-                                </StackPanel>
-                            </Button>
-                            <StackPanel Spacing="12">
-                                <StackPanel Spacing="4">
+                    <ScrollViewer x:Name="ThemePage" Visibility="Collapsed" HorizontalContentAlignment="Stretch" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="ThemePageContent" Style="{StaticResource PageStackStyle}">
+                            <Button x:Name="ThemeBackButton" Style="{StaticResource BackButtonStyle}" AutomationProperties.Name="返回外观"><StackPanel Orientation="Horizontal" Spacing="8"><FontIcon FontSize="13" Glyph="&#xE72B;"/><TextBlock Text="外观" Style="{StaticResource ZiliuBodyStyle}"/></StackPanel></Button>
+                            <Grid ColumnSpacing="24"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <StackPanel>
                                     <TextBlock Text="主题" Style="{StaticResource ZiliuTitleStyle}"/>
-                                    <TextBlock Text="选择候选窗口外观，或从本地导入字流或搜狗主题包" Style="{StaticResource RowHintStyle}"/>
+                                    <TextBlock Text="选择候选窗口的皮肤，或导入本地的字流、搜狗主题包" Style="{StaticResource PageHintStyle}"/>
                                 </StackPanel>
-                                <Button x:Name="ImportThemeButton" HorizontalAlignment="Left" Style="{StaticResource AccentButtonStyle}">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon FontSize="15" Glyph="&#xE8E5;"/>
-                                        <TextBlock Text="导入主题"/>
-                                    </StackPanel>
-                                </Button>
-                            </StackPanel>
+                                <Button x:Name="ImportThemeButton" Grid.Column="1" VerticalAlignment="Bottom" Style="{StaticResource AccentButtonStyle}"><StackPanel Orientation="Horizontal" Spacing="8"><FontIcon FontSize="14" Glyph="&#xE8E5;"/><TextBlock Text="导入主题"/></StackPanel></Button>
+                            </Grid>
                             <InfoBar x:Name="ThemeInfoBar" Margin="0,16,0,0" IsOpen="False" IsClosable="True"/>
-                            <TextBlock Text="已安装主题" Style="{StaticResource SectionLabelStyle}"/>
+                            <TextBlock Text="已安装" Style="{StaticResource SectionLabelStyle}"/>
                             <Border Style="{StaticResource SettingsCardStyle}">
                                 <StackPanel x:Name="ThemeList"/>
                             </Border>
@@ -339,29 +519,50 @@
                         <StackPanel x:Name="KeysPageContent" Style="{StaticResource PageStackStyle}">
                             <TextBlock Text="按键" Style="{StaticResource ZiliuTitleStyle}"/>
                             <TextBlock Text="快捷键" Style="{StaticResource SectionLabelStyle}"/>
-                            <Border Style="{StaticResource SettingsCardStyle}"><StackPanel>
-                                <Border Padding="20,13"><Grid ColumnSpacing="24"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="中英文切换" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="单独按下按键时切换输入模式" Style="{StaticResource RowHintStyle}"/></StackPanel><ComboBox x:Name="SwitchKeyCombo" Grid.Column="1" MinWidth="180"><ComboBoxItem Content="Shift"/><ComboBoxItem Content="Ctrl"/></ComboBox></Grid></Border>
-                                <Border Height="1" Margin="20,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                                <Border Padding="20,13"><Grid ColumnSpacing="24"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="候选翻页" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="选择候选窗口的成对翻页按键" Style="{StaticResource RowHintStyle}"/></StackPanel><ComboBox x:Name="PageKeyCombo" Grid.Column="1" MinWidth="180"><ComboBoxItem Content="， / 。"/><ComboBoxItem Content="； / ‘"/><ComboBoxItem Content="【 / 】"/></ComboBox></Grid></Border>
-                            </StackPanel></Border>
+                            <Border Style="{StaticResource SettingsCardStyle}">
+                                <StackPanel>
+                                    <Border Style="{StaticResource RowStyle}">
+                                        <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xF2B7;" Style="{StaticResource RowIconStyle}"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="中英文切换" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="单独按一下时切换输入模式" Style="{StaticResource RowHintStyle}"/></StackPanel>
+                                            <ComboBox x:Name="SwitchKeyCombo" Grid.Column="2" MinWidth="168" VerticalAlignment="Center" AutomationProperties.Name="中英文切换"><ComboBoxItem Content="Shift"/><ComboBoxItem Content="Ctrl"/></ComboBox>
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource RowDividerStyle}"/>
+                                    <Border Style="{StaticResource RowStyle}">
+                                        <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xE8AB;" Style="{StaticResource RowIconStyle}"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="候选翻页" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="选择候选窗口的成对翻页按键" Style="{StaticResource RowHintStyle}"/></StackPanel>
+                                            <ComboBox x:Name="PageKeyCombo" Grid.Column="2" MinWidth="168" VerticalAlignment="Center" AutomationProperties.Name="候选翻页"><ComboBoxItem Content="， / 。"/><ComboBoxItem Content="； / ‘"/><ComboBoxItem Content="【 / 】"/></ComboBox>
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                     </ScrollViewer>
 
-                    <Grid x:Name="DictionaryPage" Visibility="Collapsed" />
                     <ScrollViewer x:Name="AdvancedPage" Visibility="Collapsed" HorizontalContentAlignment="Stretch" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                        <StackPanel Style="{StaticResource PageStackStyle}">
-                            <TextBlock Text="高级" Style="{StaticResource ZiliuTitleStyle}" />
-
-                            <TextBlock Text="隐私" Style="{StaticResource SectionLabelStyle}" />
+                        <StackPanel x:Name="AdvancedPageContent" Style="{StaticResource PageStackStyle}">
+                            <TextBlock Text="高级" Style="{StaticResource ZiliuTitleStyle}"/>
+                            <TextBlock Text="隐私" Style="{StaticResource SectionLabelStyle}"/>
                             <Border Style="{StaticResource SettingsCardStyle}">
-                                <StackPanel Padding="20,13" Spacing="8">
-                                    <TextBlock Text="隐私程序" Style="{StaticResource ZiliuBodyStyle}"/>
-                                    <TextBlock Text="在这些程序里照常输入，但不读取输入框里已有的文字，也不学习词频。每行填一个程序文件名，例如 KeePassXC.exe；密码框始终不经过输入法。" Style="{StaticResource RowHintStyle}" TextWrapping="Wrap"/>
-                                    <TextBox x:Name="PrivateProcessesBox" AcceptsReturn="True" TextWrapping="NoWrap" MinHeight="96" PlaceholderText="KeePassXC.exe" IsSpellCheckEnabled="False" AutomationProperties.Name="隐私程序"/>
+                                <StackPanel>
+                                    <Border Style="{StaticResource RowStyle}">
+                                        <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <FontIcon Glyph="&#xE8D7;" Style="{StaticResource RowIconStyle}"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="选词日志" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="在本机加密记录每次按键、候选、上屏的文字和随后的退格删改，用于改进排序，保留 6 个月；不记录隐私程序和受限输入框，也不保存输入框里原有的文字" Style="{StaticResource RowHintStyle}"/></StackPanel>
+                                            <ToggleSwitch x:Name="UsageLogToggle" Grid.Column="2" Style="{StaticResource RowToggleStyle}" AutomationProperties.Name="选词日志"/>
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource RowDividerStyle}"/>
+                                    <Border Style="{StaticResource RowStyle}">
+                                        <Grid ColumnSpacing="16" RowSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                            <FontIcon Glyph="&#xE72E;" Style="{StaticResource RowIconStyle}"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="隐私程序" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="在这些程序里照常输入，但不读取输入框里已有的文字，也不学习词频。每行填一个程序文件名；密码框始终不经过输入法。" Style="{StaticResource RowHintStyle}"/></StackPanel>
+                                            <TextBox x:Name="PrivateProcessesBox" Grid.Row="1" Grid.Column="1" AcceptsReturn="True" TextWrapping="NoWrap" MinHeight="96" PlaceholderText="KeePassXC.exe" IsSpellCheckEnabled="False" AutomationProperties.Name="隐私程序"/>
+                                        </Grid>
+                                    </Border>
                                 </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource SettingsCardStyle}">
-                                <Border Padding="20,13"><Grid ColumnSpacing="24"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="选词日志" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="在本机加密记录每次按键、候选、上屏的文字和随后的退格删改，用于改进排序，保留 6 个月；不记录隐私程序和受限输入框，也不保存输入框里原有的文字" Style="{StaticResource RowHintStyle}" TextWrapping="Wrap"/></StackPanel><ToggleSwitch x:Name="UsageLogToggle" Grid.Column="1" OnContent="开" OffContent="关" VerticalAlignment="Center" AutomationProperties.Name="选词日志"/></Grid></Border>
                             </Border>
                         </StackPanel>
                     </ScrollViewer>
@@ -370,16 +571,11 @@
         </Grid>
 
         <Grid x:Name="QuickMenuRoot" Visibility="Collapsed">
-            <Border
-                Padding="18"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="10">
-                <StackPanel Spacing="14">
-                    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border Width="38" Height="38" Background="{ThemeResource AccentFillColorDefaultBrush}" CornerRadius="9"><FontIcon FontSize="19" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" Glyph="&#xE765;"/></Border><StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center"><TextBlock Text="字流 Ziliu" Style="{StaticResource ZiliuSubtitleStyle}"/><TextBlock Text="左键切换中英文 · 右键打开菜单" Style="{StaticResource ZiliuCaptionStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/></StackPanel></Grid>
-                    <Border Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="14,12"><Grid ColumnSpacing="20"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock Text="简繁转换" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="切换候选词的简体或繁体输出" Style="{StaticResource ZiliuCaptionStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/></StackPanel><ToggleSwitch x:Name="CharacterSetToggle" Grid.Column="1" MinWidth="116" OnContent="繁体" OffContent="简体" VerticalAlignment="Center"/></Grid></Border>
-                    <Button x:Name="OpenSettingsButton" Padding="14,8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Style="{StaticResource AccentButtonStyle}"><StackPanel Orientation="Horizontal" Spacing="8"><FontIcon FontSize="16" Glyph="&#xE713;"/><TextBlock Text="打开完整设置"/></StackPanel></Button>
+            <Border Padding="16" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+                <StackPanel x:Name="QuickMenuContent" Spacing="14">
+                    <Grid ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border Width="38" Height="38" Background="{ThemeResource AccentFillColorDefaultBrush}" CornerRadius="9"><FontIcon FontSize="19" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" Glyph="&#xE765;"/></Border><StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="字流" Style="{StaticResource ZiliuSubtitleStyle}"/><TextBlock Text="左键切换中英文 · 右键打开菜单" Style="{StaticResource RowHintStyle}"/></StackPanel></Grid>
+                    <Border Padding="16,12" Style="{StaticResource SettingsCardStyle}"><Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock Text="繁体输出" Style="{StaticResource ZiliuBodyStyle}"/><TextBlock Text="候选词以台湾正体字形显示" Style="{StaticResource RowHintStyle}"/></StackPanel><ToggleSwitch x:Name="CharacterSetToggle" Grid.Column="1" Style="{StaticResource RowToggleStyle}" AutomationProperties.Name="繁体输出"/></Grid></Border>
+                    <Button x:Name="OpenSettingsButton" Padding="14,8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Style="{StaticResource AccentButtonStyle}"><StackPanel Orientation="Horizontal" Spacing="8"><FontIcon FontSize="14" Glyph="&#xE713;"/><TextBlock Text="打开完整设置"/></StackPanel></Button>
                 </StackPanel>
             </Border>
         </Grid>

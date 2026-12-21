@@ -1309,17 +1309,70 @@ std::uint32_t FromColor(winrt::Windows::UI::Color color) {
          (static_cast<std::uint32_t>(color.G) << 8) | static_cast<std::uint32_t>(color.B);
 }
 
-Microsoft::UI::Xaml::Media::Brush SystemBrush(
-    std::wstring_view resource_key, std::uint32_t fallback_color) {
-  const auto key = winrt::box_value(winrt::hstring(resource_key));
-  const auto resources = Microsoft::UI::Xaml::Application::Current().Resources();
-  if (resources.HasKey(key)) {
-    const auto value = resources.Lookup(key);
-    if (const auto brush = value.try_as<Microsoft::UI::Xaml::Media::Brush>()) {
-      return brush;
-    }
+bool AnimationsEnabled() {
+  BOOL enabled = FALSE;
+  return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0) && enabled;
+}
+
+// Brings `element` in from `offset` while it fades in. Moves only what is drawn,
+// never the layout, and starts over cleanly when interrupted.
+void PlayEntrance(Microsoft::UI::Xaml::UIElement const& element,
+                  winrt::Windows::Foundation::Numerics::float3 offset, int delay_ms) {
+  if (!AnimationsEnabled()) return;
+  using Microsoft::UI::Xaml::Hosting::ElementCompositionPreview;
+  ElementCompositionPreview::SetIsTranslationEnabled(element, true);
+  const auto visual = ElementCompositionPreview::GetElementVisual(element);
+  const auto compositor = visual.Compositor();
+  const auto easing = compositor.CreateCubicBezierEasingFunction({0.1f, 0.9f}, {0.2f, 1.0f});
+  const auto start = [&](std::wstring_view property, auto const& animation, int duration_ms) {
+    animation.Duration(std::chrono::milliseconds(duration_ms));
+    animation.DelayTime(std::chrono::milliseconds(delay_ms));
+    animation.DelayBehavior(Microsoft::UI::Composition::AnimationDelayBehavior::SetInitialValueBeforeDelay);
+    visual.StartAnimation(property, animation);
+  };
+  const auto move = compositor.CreateVector3KeyFrameAnimation();
+  move.InsertKeyFrame(0.0f, offset);
+  move.InsertKeyFrame(1.0f, {0.0f, 0.0f, 0.0f}, easing);
+  start(L"Translation", move, 360);
+  const auto fade = compositor.CreateScalarKeyFrameAnimation();
+  fade.InsertKeyFrame(0.0f, 0.0f);
+  fade.InsertKeyFrame(1.0f, 1.0f, easing);
+  start(L"Opacity", fade, 240);
+}
+
+// The sections of a page follow each other in. `still` is left alone: the live
+// preview on it is a window of its own and could not move along.
+void PlayPageEntrance(Microsoft::UI::Xaml::Controls::Panel const& content,
+                      winrt::Windows::Foundation::Numerics::float3 offset,
+                      Microsoft::UI::Xaml::UIElement const& still) {
+  int index = 0;
+  for (const auto& child : content.Children()) {
+    if (child == still || child.Visibility() != Microsoft::UI::Xaml::Visibility::Visible) continue;
+    PlayEntrance(child, offset, std::min(index, 7) * 22);
+    ++index;
   }
-  return Microsoft::UI::Xaml::Media::SolidColorBrush(ToColor(fallback_color));
+}
+
+// The arrow of a row that opens a page leans towards it under the pointer.
+void LeanChevronOnHover(Microsoft::UI::Xaml::Controls::Button const& button) {
+  const auto row = button.Content().try_as<Microsoft::UI::Xaml::Controls::Grid>();
+  if (row == nullptr || row.Children().Size() == 0) return;
+  const auto chevron = row.Children().GetAt(row.Children().Size() - 1);
+  using Microsoft::UI::Xaml::Hosting::ElementCompositionPreview;
+  ElementCompositionPreview::SetIsTranslationEnabled(chevron, true);
+  const auto lean = [chevron](float distance) {
+    if (!AnimationsEnabled()) return;
+    const auto visual = ElementCompositionPreview::GetElementVisual(chevron);
+    const auto compositor = visual.Compositor();
+    const auto animation = compositor.CreateVector3KeyFrameAnimation();
+    animation.InsertKeyFrame(1.0f, {distance, 0.0f, 0.0f},
+                             compositor.CreateCubicBezierEasingFunction({0.1f, 0.9f}, {0.2f, 1.0f}));
+    animation.Duration(std::chrono::milliseconds(180));
+    visual.StartAnimation(L"Translation", animation);
+  };
+  button.PointerEntered([lean](auto const&, auto const&) { lean(4.0f); });
+  button.PointerExited([lean](auto const&, auto const&) { lean(0.0f); });
+  button.PointerCanceled([lean](auto const&, auto const&) { lean(0.0f); });
 }
 
 bool UseDarkTheme(ziliu::core::ThemeMode mode) {
@@ -1568,6 +1621,10 @@ void MainWindow::ConfigureWindow(bool quick_menu, int anchor_x, int anchor_y) {
   if (!quick_menu) {
     ExtendsContentIntoTitleBar(true);
     SetTitleBar(SettingsTitleBar());
+    AppWindow().TitleBar().PreferredHeightOption(
+        Microsoft::UI::Windowing::TitleBarHeightOption::Tall);
+    RootGrid().ActualThemeChanged([this](auto const&, auto const&) { UpdateCaptionButtons(); });
+    UpdateCaptionButtons();
     SetWindowPos(window_handle, nullptr, 0, 0, scaled(1100), scaled(820),
                  SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     return;
@@ -1585,7 +1642,7 @@ void MainWindow::ConfigureWindow(bool quick_menu, int anchor_x, int anchor_y) {
   extended_style |= WS_EX_TOOLWINDOW;
   SetWindowLongPtrW(window_handle, GWL_EXSTYLE, extended_style);
 
-  const int height = scaled(260);
+  const int height = scaled(212);
   const POINT anchor{anchor_x, anchor_y};
   const HMONITOR monitor = MonitorFromPoint(anchor, MONITOR_DEFAULTTONEAREST);
   MONITORINFO monitor_info{sizeof(monitor_info)};
@@ -1743,6 +1800,10 @@ void MainWindow::InitializeNavigation() {
       [this](auto const&, auto const&) { ShowSettingsPage(L"common"); });
   ThemeBackButton().Click(
       [this](auto const&, auto const&) { ShowSettingsPage(L"appearance"); });
+  for (const auto& button : {CorrectionSettingsButton(), FuzzySettingsButton(),
+                             PunctuationSettingsButton(), ThemeSettingsButton()}) {
+    LeanChevronOnHover(button);
+  }
   ImportThemeButton().Click([this](auto const&, auto const&) { ImportTheme(); });
   CandidatePreviewHost().Loaded([this](auto const&, auto const&) {
     UpdatePageResponsiveLayout();
@@ -1761,6 +1822,7 @@ void MainWindow::InitializeNavigation() {
   PunctuationPage().SizeChanged(on_page_resize);
   ThemePage().SizeChanged(on_page_resize);
   KeysPage().SizeChanged(on_page_resize);
+  AdvancedPage().SizeChanged(on_page_resize);
   AppearancePage().ViewChanged(
       [this](auto const&, auto const&) {
         UpdatePageResponsiveLayout();
@@ -1793,6 +1855,7 @@ void MainWindow::InitializeNavigation() {
       return;
     }
     ApplyThemeFromControls();
+    PlayEntrance(SettingsRoot(), {0.0f, 0.0f, 0.0f}, 0);
     settings_.theme_mode =
         static_cast<ziliu::core::ThemeMode>(ThemeCombo().SelectedIndex());
     RebuildThemeList();
@@ -1923,41 +1986,64 @@ void MainWindow::InitializeNavigation() {
 }
 
 void MainWindow::ShowSettingsPage(std::wstring_view page) {
-  const auto collapsed = Microsoft::UI::Xaml::Visibility::Collapsed;
-  CommonPage().Visibility(collapsed);
-  CorrectionPage().Visibility(collapsed);
-  FuzzyPage().Visibility(collapsed);
-  PunctuationPage().Visibility(collapsed);
-  AppearancePage().Visibility(collapsed);
-  ThemePage().Visibility(collapsed);
-  DictionaryPage().Visibility(collapsed);
-  KeysPage().Visibility(collapsed);
-  AdvancedPage().Visibility(collapsed);
-
-  const auto visible = Microsoft::UI::Xaml::Visibility::Visible;
-  if (page == L"appearance") {
-    AppearancePage().Visibility(visible);
-    UpdateCandidatePreview();
-  } else if (page == L"dictionary") {
-    DictionaryPage().Visibility(visible);
-  } else if (page == L"keys") {
-    KeysPage().Visibility(visible);
-  } else if (page == L"advanced") {
-    AdvancedPage().Visibility(visible);
-  } else if (page == L"correction") {
-    CorrectionPage().Visibility(visible);
-  } else if (page == L"fuzzy") {
-    FuzzyPage().Visibility(visible);
-  } else if (page == L"punctuation") {
-    PunctuationPage().Visibility(visible);
-  } else if (page == L"theme") {
-    ThemePage().Visibility(visible);
+  struct Page {
+    std::wstring_view name;
+    std::wstring_view parent;
+    Microsoft::UI::Xaml::Controls::ScrollViewer view;
+    Microsoft::UI::Xaml::Controls::StackPanel content;
+    Microsoft::UI::Xaml::Controls::Button way_in{nullptr};
+    Microsoft::UI::Xaml::Controls::Button way_back{nullptr};
+  };
+  const Page pages[] = {
+      {L"common", L"", CommonPage(), CommonPageContent()},
+      {L"correction", L"common", CorrectionPage(), CorrectionPageContent(),
+       CorrectionSettingsButton(), CorrectionBackButton()},
+      {L"fuzzy", L"common", FuzzyPage(), FuzzyPageContent(), FuzzySettingsButton(),
+       FuzzyBackButton()},
+      {L"punctuation", L"common", PunctuationPage(), PunctuationPageContent(),
+       PunctuationSettingsButton(), PunctuationBackButton()},
+      {L"appearance", L"", AppearancePage(), AppearancePageContent()},
+      {L"theme", L"appearance", ThemePage(), ThemePageContent(), ThemeSettingsButton(),
+       ThemeBackButton()},
+      {L"keys", L"", KeysPage(), KeysPageContent()},
+      {L"advanced", L"", AdvancedPage(), AdvancedPageContent()},
+  };
+  const auto find = [&pages](std::wstring_view name) {
+    const auto found = std::find_if(std::begin(pages), std::end(pages),
+                                    [name](const Page& entry) { return entry.name == name; });
+    return found == std::end(pages) ? std::begin(pages) : found;
+  };
+  const auto next = find(page);
+  const auto previous = find(current_page_);
+  for (const auto& entry : pages) {
+    entry.view.Visibility(&entry == next ? Microsoft::UI::Xaml::Visibility::Visible
+                                         : Microsoft::UI::Xaml::Visibility::Collapsed);
+  }
+  if (next->name == L"theme") {
     RebuildThemeList();
-  } else {
-    CommonPage().Visibility(visible);
   }
   UpdatePageResponsiveLayout();
-  if (page != L"appearance") {
+  // Deeper pages come from the right, the way back from the left, others from below.
+  winrt::Windows::Foundation::Numerics::float3 from{0.0f, 20.0f, 0.0f};
+  const bool back = previous->parent == next->name;
+  if (next->parent == previous->name) {
+    from = {36.0f, 0.0f, 0.0f};
+  } else if (back) {
+    from = {-36.0f, 0.0f, 0.0f};
+  }
+  if (!back && next != previous) {
+    next->view.ChangeView(nullptr, 0.0, nullptr, true);  // The way back keeps its place.
+  }
+  current_page_ = next->name;
+  // The button that was pressed is gone; without this the focus lands on the menu.
+  if (const auto target = back ? previous->way_in : next->way_back; target != nullptr) {
+    next->view.UpdateLayout();
+    static_cast<void>(target.Focus(Microsoft::UI::Xaml::FocusState::Programmatic));
+  }
+  PlayPageEntrance(next->content, from, CandidatePreviewSection());
+  if (next->name == L"appearance") {
+    ShowPreviewWithPage();
+  } else {
     candidate_preview_.Hide();
   }
 }
@@ -1970,6 +2056,25 @@ void MainWindow::ApplyThemeFromControls() {
     theme = Microsoft::UI::Xaml::ElementTheme::Dark;
   }
   RootGrid().RequestedTheme(theme);
+}
+
+// The system draws these buttons, in the colors of the system theme unless told
+// otherwise: invisible on a window of the other one.
+void MainWindow::UpdateCaptionButtons() {
+  const bool dark = RootGrid().ActualTheme() == Microsoft::UI::Xaml::ElementTheme::Dark;
+  const auto color = [dark](std::uint8_t alpha) {
+    const std::uint8_t level = dark ? 255 : 0;
+    return winrt::Windows::UI::Color{alpha, level, level, level};
+  };
+  const auto title_bar = AppWindow().TitleBar();
+  title_bar.ButtonBackgroundColor(color(0));
+  title_bar.ButtonInactiveBackgroundColor(color(0));
+  title_bar.ButtonForegroundColor(color(228));
+  title_bar.ButtonInactiveForegroundColor(color(110));
+  title_bar.ButtonHoverForegroundColor(color(228));
+  title_bar.ButtonHoverBackgroundColor(color(16));
+  title_bar.ButtonPressedForegroundColor(color(160));
+  title_bar.ButtonPressedBackgroundColor(color(10));
 }
 
 void MainWindow::UpdatePageResponsiveLayout() {
@@ -1995,8 +2100,9 @@ void MainWindow::UpdatePageResponsiveLayout() {
   fit_page(AppearancePage(), AppearancePageContent());
   fit_page(ThemePage(), ThemePageContent());
   fit_page(KeysPage(), KeysPageContent());
+  fit_page(AdvancedPage(), AdvancedPageContent());
 
-  const double preview_height = LayoutCombo().SelectedIndex() == 1 ? 340.0 : 220.0;
+  const double preview_height = LayoutCombo().SelectedIndex() == 1 ? 340.0 : 180.0;
   if (std::abs(CandidatePreviewHost().Height() - preview_height) > 0.5) {
     CandidatePreviewHost().Height(preview_height);
   }
@@ -2005,14 +2111,25 @@ void MainWindow::UpdatePageResponsiveLayout() {
 void MainWindow::UpdateAppearanceControlStates() {
   const bool candidate_style_enabled =
       settings_.active_theme_id == ziliu::core::kDefaultThemeId;
-  CandidateWindowStyleCard().Opacity(candidate_style_enabled ? 1.0 : 0.45);
-  CandidateWindowStyleCustomThemeHint().Visibility(
-      candidate_style_enabled ? Microsoft::UI::Xaml::Visibility::Collapsed
-                              : Microsoft::UI::Xaml::Visibility::Visible);
+  const auto show = [](Microsoft::UI::Xaml::UIElement const& element, bool visible) {
+    const auto wanted = visible ? Microsoft::UI::Xaml::Visibility::Visible
+                                : Microsoft::UI::Xaml::Visibility::Collapsed;
+    if (element.Visibility() == wanted) return;
+    element.Visibility(wanted);
+    if (visible) PlayEntrance(element, {0.0f, -8.0f, 0.0f}, 0);
+  };
+  show(CandidateWindowStyleCard(), candidate_style_enabled);
+  show(CandidateWindowStyleCustomThemeHint(), !candidate_style_enabled);
+  show(CandidateColorControls(), CustomColorsToggle().IsOn());
+  show(CandidateFontsGrid(), CustomFontsToggle().IsOn());
+  show(CandidateFontSizeCombo(), CustomFontSizeToggle().IsOn());
+  for (const auto& installed : installed_themes_) {
+    if (installed.manifest.id == settings_.active_theme_id) {
+      ActiveThemeName().Text(winrt::to_hstring(installed.manifest.name));
+    }
+  }
 
   const bool colors_enabled = candidate_style_enabled && CustomColorsToggle().IsOn();
-  CandidateColorControls().IsHitTestVisible(colors_enabled);
-  CandidateColorControls().Opacity(CustomColorsToggle().IsOn() ? 1.0 : 0.45);
   CustomColorsToggle().IsEnabled(candidate_style_enabled);
   PreeditColorButton().IsEnabled(colors_enabled);
   HighlightedColorButton().IsEnabled(colors_enabled);
@@ -2036,6 +2153,26 @@ void MainWindow::UpdateColorSwatches() {
       Microsoft::UI::Xaml::Media::SolidColorBrush(CandidateTextColorPicker().Color()));
   BackgroundColorSwatch().Fill(
       Microsoft::UI::Xaml::Media::SolidColorBrush(BackgroundColorPicker().Color()));
+}
+
+// The preview is a window of its own and shows at once, the page around it only
+// with a later frame: until then it would lie on top of the previous page.
+void MainWindow::ShowPreviewWithPage() {
+  candidate_preview_.Hide();
+  CandidatePreviewUnavailable().Visibility(Microsoft::UI::Xaml::Visibility::Collapsed);
+  const bool waiting = preview_frames_to_wait_ > 0;
+  preview_frames_to_wait_ = 3;
+  preview_requested_ = GetTickCount64();
+  if (waiting) return;
+  preview_rendering_token_ = Microsoft::UI::Xaml::Media::CompositionTarget::Rendering(
+      [this](auto const&, auto const&) {
+        // The first time, a page takes a while to be drawn after it was laid out.
+        if (preview_frames_to_wait_ > 1) --preview_frames_to_wait_;
+        if (preview_frames_to_wait_ > 1 || GetTickCount64() - preview_requested_ < 160) return;
+        preview_frames_to_wait_ = 0;
+        Microsoft::UI::Xaml::Media::CompositionTarget::Rendering(preview_rendering_token_);
+        UpdateCandidatePreview();
+      });
 }
 
 void MainWindow::EnsureCandidatePreview() {
@@ -2106,112 +2243,132 @@ void MainWindow::ReloadThemeCatalog() {
 }
 
 void MainWindow::RebuildThemeList() {
+  namespace Xaml = Microsoft::UI::Xaml;
+  namespace Controls = Microsoft::UI::Xaml::Controls;
+  // Styles rather than brushes: a brush looked up in code belongs to the theme of
+  // the system, which is not always that of this window.
+  const auto styled = [this](auto element, std::wstring_view key) {
+    element.Style(RootGrid().Resources().Lookup(winrt::box_value(key)).template as<Xaml::Style>());
+    return element;
+  };
+  const auto place = [](Controls::Grid const& grid, Xaml::FrameworkElement const& element, int column) {
+    element.VerticalAlignment(Xaml::VerticalAlignment::Center);
+    Controls::Grid::SetColumn(element, column);
+    grid.Children().Append(element);
+  };
+
   ThemeList().Children().Clear();
-  bool first_theme = true;
   for (const auto& installed : installed_themes_) {
     const auto& manifest = installed.manifest;
-    const bool selected = manifest.id == settings_.active_theme_id;
+    const std::string theme_id = manifest.id;
+    const std::wstring theme_name = winrt::to_hstring(manifest.name).c_str();
+    const bool selected = theme_id == settings_.active_theme_id;
     const bool can_delete = !installed.directory.empty();
-
-    if (!first_theme) {
-      Microsoft::UI::Xaml::Controls::Border divider;
-      divider.Height(1.0);
-      divider.Margin(Microsoft::UI::Xaml::Thickness{20.0, 0.0, 20.0, 0.0});
-      divider.Background(SystemBrush(L"DividerStrokeColorDefaultBrush", 0xE5E7EB));
+    if (ThemeList().Children().Size() != 0) {
+      auto divider = styled(Controls::Border(), L"RowDividerStyle");
+      divider.Margin(Xaml::Thickness{168.0, 0.0, 0.0, 0.0});
       ThemeList().Children().Append(divider);
     }
-    first_theme = false;
 
-    Microsoft::UI::Xaml::Controls::Border row;
-    row.Padding(Microsoft::UI::Xaml::Thickness{20.0, 13.0, 16.0, 13.0});
+    Controls::Grid layout;
+    layout.ColumnSpacing(16.0);
+    for (int column = 0; column < 4; ++column) {
+      Controls::ColumnDefinition definition;
+      definition.Width(column == 1 ? Xaml::GridLengthHelper::FromValueAndType(1.0, Xaml::GridUnitType::Star)
+                                   : Xaml::GridLengthHelper::Auto());
+      layout.ColumnDefinitions().Append(definition);
+    }
 
-    Microsoft::UI::Xaml::Controls::Grid layout;
-    layout.ColumnSpacing(14.0);
-    Microsoft::UI::Xaml::Controls::ColumnDefinition icon_column;
-    icon_column.Width(Microsoft::UI::Xaml::GridLengthHelper::Auto());
-    layout.ColumnDefinitions().Append(icon_column);
-    layout.ColumnDefinitions().Append(Microsoft::UI::Xaml::Controls::ColumnDefinition());
-    Microsoft::UI::Xaml::Controls::ColumnDefinition status_column;
-    status_column.Width(Microsoft::UI::Xaml::GridLengthHelper::Auto());
-    layout.ColumnDefinitions().Append(status_column);
-    Microsoft::UI::Xaml::Controls::ColumnDefinition delete_column;
-    delete_column.Width(Microsoft::UI::Xaml::GridLengthHelper::Auto());
-    layout.ColumnDefinitions().Append(delete_column);
+    auto thumbnail = styled(Controls::Border(), L"ThumbnailStyle");
+    std::string artwork = manifest.preview_asset;
+    if (artwork.empty() && manifest.light.horizontal.background.has_value()) {
+      artwork = manifest.light.horizontal.background->asset;
+    }
+    if (can_delete && ziliu::core::IsSafeThemeAssetPath(artwork)) {
+      Xaml::Media::Imaging::BitmapImage bitmap;
+      bitmap.DecodePixelType(Xaml::Media::Imaging::DecodePixelType::Logical);
+      bitmap.DecodePixelHeight(40);
+      bitmap.UriSource(winrt::Windows::Foundation::Uri(
+          winrt::hstring(L"file:///" + (installed.directory / std::wstring(winrt::to_hstring(artwork)))
+                                           .generic_wstring())));
+      Controls::Image image;
+      image.Source(bitmap);
+      image.Stretch(Xaml::Media::Stretch::Uniform);
+      thumbnail.Child(image);
+    } else {
+      auto sample = styled(Controls::Border(), L"SettingsCardStyle");
+      sample.Padding(Xaml::Thickness{10.0, 5.0, 10.0, 5.0});
+      sample.HorizontalAlignment(Xaml::HorizontalAlignment::Center);
+      sample.VerticalAlignment(Xaml::VerticalAlignment::Center);
+      auto words = styled(Controls::TextBlock(), L"ActiveTextStyle");
+      words.Text(L"1 字流");
+      sample.Child(words);
+      thumbnail.Child(sample);
+    }
+    place(layout, thumbnail, 0);
 
-    Microsoft::UI::Xaml::Controls::FontIcon theme_icon;
-    theme_icon.Glyph(L"\uE790");
-    theme_icon.FontSize(20.0);
-    theme_icon.Foreground(SystemBrush(L"TextFillColorSecondaryBrush", 0x5F6368));
-    theme_icon.VerticalAlignment(Microsoft::UI::Xaml::VerticalAlignment::Center);
-    layout.Children().Append(theme_icon);
-
-    Microsoft::UI::Xaml::Controls::StackPanel labels;
+    Controls::StackPanel labels;
     labels.Spacing(2.0);
-    labels.VerticalAlignment(Microsoft::UI::Xaml::VerticalAlignment::Center);
-    Microsoft::UI::Xaml::Controls::TextBlock name;
-    name.Text(winrt::to_hstring(manifest.name));
-    name.FontSize(15.0);
-    name.TextTrimming(Microsoft::UI::Xaml::TextTrimming::CharacterEllipsis);
-    Microsoft::UI::Xaml::Controls::TextBlock metadata;
-    std::wstring metadata_text = winrt::to_hstring(manifest.author).c_str();
-    metadata_text += L" · 版本 ";
-    metadata_text += winrt::to_hstring(manifest.version).c_str();
-    metadata_text += can_delete ? L" · 本地主题" : L" · 内置主题";
-    metadata.Text(winrt::hstring(metadata_text));
-    metadata.FontSize(12.0);
-    metadata.Foreground(SystemBrush(L"TextFillColorSecondaryBrush", 0x5F6368));
-    metadata.TextTrimming(Microsoft::UI::Xaml::TextTrimming::CharacterEllipsis);
+    auto name = styled(Controls::TextBlock(), L"ZiliuBodyStyle");
+    name.Text(winrt::hstring(theme_name));
+    name.TextTrimming(Xaml::TextTrimming::CharacterEllipsis);
+    name.TextWrapping(Xaml::TextWrapping::NoWrap);
     labels.Children().Append(name);
+    // Sogou skins often leave these out; the importer then says so in words.
+    std::wstring details = can_delete ? L"本地皮肤" : L"内置";
+    if (can_delete && !manifest.author.empty() && manifest.author != "未提供") {
+      details += L" · " + std::wstring(winrt::to_hstring(manifest.author));
+    }
+    if (can_delete && !manifest.version.empty() && manifest.version != "未提供") {
+      details += L" · 版本 " + std::wstring(winrt::to_hstring(manifest.version));
+    }
+    auto metadata = styled(Controls::TextBlock(), L"RowHintStyle");
+    metadata.Text(winrt::hstring(details));
+    metadata.TextTrimming(Xaml::TextTrimming::CharacterEllipsis);
+    metadata.TextWrapping(Xaml::TextWrapping::NoWrap);
     labels.Children().Append(metadata);
-    Microsoft::UI::Xaml::Controls::Grid::SetColumn(labels, 1);
-    layout.Children().Append(labels);
+    place(layout, labels, 1);
 
     if (selected) {
-      Microsoft::UI::Xaml::Controls::StackPanel status;
-      status.Orientation(Microsoft::UI::Xaml::Controls::Orientation::Horizontal);
-      status.Spacing(5.0);
-      status.VerticalAlignment(Microsoft::UI::Xaml::VerticalAlignment::Center);
-      Microsoft::UI::Xaml::Controls::FontIcon check;
+      Controls::StackPanel status;
+      status.Orientation(Controls::Orientation::Horizontal);
+      status.Spacing(6.0);
+      auto check = styled(Controls::FontIcon(), L"ActiveIconStyle");
       check.Glyph(L"\uE73E");
-      check.FontSize(13.0);
-      check.Foreground(SystemBrush(L"AccentTextFillColorPrimaryBrush", 0x0067C0));
-      Microsoft::UI::Xaml::Controls::TextBlock status_text;
+      auto status_text = styled(Controls::TextBlock(), L"ActiveTextStyle");
       status_text.Text(L"正在使用");
-      status_text.FontSize(13.0);
-      status_text.Foreground(SystemBrush(L"AccentTextFillColorPrimaryBrush", 0x0067C0));
       status.Children().Append(check);
       status.Children().Append(status_text);
-      Microsoft::UI::Xaml::Controls::Grid::SetColumn(status, 2);
-      layout.Children().Append(status);
+      place(layout, status, 2);
     } else {
-      Microsoft::UI::Xaml::Controls::Button apply_button;
-      apply_button.Content(winrt::box_value(L"应用"));
+      Controls::Button apply_button;
+      apply_button.Content(winrt::box_value(L"使用"));
       apply_button.MinWidth(72.0);
-      apply_button.VerticalAlignment(Microsoft::UI::Xaml::VerticalAlignment::Center);
-      Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(
-          apply_button,
-          winrt::hstring(std::wstring(L"应用主题 ") + winrt::to_hstring(manifest.name).c_str()));
-      const std::string theme_id = manifest.id;
+      Xaml::Automation::AutomationProperties::SetName(apply_button,
+                                                      winrt::hstring(L"使用主题 " + theme_name));
       apply_button.Click([this, theme_id](auto const&, auto const&) { SelectTheme(theme_id); });
-      Microsoft::UI::Xaml::Controls::Grid::SetColumn(apply_button, 2);
-      layout.Children().Append(apply_button);
+      place(layout, apply_button, 2);
     }
 
     if (can_delete) {
-      Microsoft::UI::Xaml::Controls::Button delete_button;
-      delete_button.Content(winrt::box_value(L"删除"));
-      delete_button.Margin(Microsoft::UI::Xaml::Thickness{0.0, 0.0, 0.0, 0.0});
-      delete_button.VerticalAlignment(Microsoft::UI::Xaml::VerticalAlignment::Center);
-      Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(
-          delete_button,
-          winrt::hstring(std::wstring(L"删除主题 ") + winrt::to_hstring(manifest.name).c_str()));
-      const std::string theme_id = manifest.id;
-      delete_button.Click(
-          [this, theme_id](auto const&, auto const&) { DeleteTheme(theme_id); });
-      Microsoft::UI::Xaml::Controls::Grid::SetColumn(delete_button, 3);
-      layout.Children().Append(delete_button);
+      auto delete_button = styled(Controls::Button(), L"IconButtonStyle");
+      Controls::FontIcon bin;
+      bin.Glyph(L"\uE74D");
+      bin.FontSize(15.0);
+      delete_button.Content(bin);
+      Xaml::Automation::AutomationProperties::SetName(delete_button,
+                                                      winrt::hstring(L"删除主题 " + theme_name));
+      Controls::ToolTipService::SetToolTip(delete_button, winrt::box_value(L"删除"));
+      delete_button.Click([this, theme_id](auto const&, auto const&) { DeleteTheme(theme_id); });
+      place(layout, delete_button, 3);
+    } else {
+      Controls::Border space;  // Keeps the buttons of all rows in one column.
+      space.Width(36.0);
+      place(layout, space, 3);
     }
 
+    auto row = styled(Controls::Border(), L"RowStyle");
+    row.Padding(Xaml::Thickness{20.0, 12.0, 16.0, 12.0});
     row.Child(layout);
     ThemeList().Children().Append(row);
   }
@@ -2245,7 +2402,7 @@ bool MainWindow::SelectTheme(std::string_view theme_id) {
 }
 
 void MainWindow::UpdateCandidatePreview() {
-  if (candidate_preview_closed_ || candidate_preview_updating_) {
+  if (candidate_preview_closed_ || candidate_preview_updating_ || preview_frames_to_wait_ > 0) {
     return;
   }
   if (AppearancePage().Visibility() != Microsoft::UI::Xaml::Visibility::Visible ||
@@ -2842,6 +2999,7 @@ void MainWindow::PlayQuickMenuOpenAnimation() {
   visual.Offset({0.0f, 0.0f, 0.0f});
   visual.StartAnimation(L"Opacity", opacity_animation);
   visual.StartAnimation(L"Offset", offset_animation);
+  PlayPageEntrance(QuickMenuContent(), {0.0f, 10.0f, 0.0f}, nullptr);
 }
 
 bool MainWindow::SaveFromControls() {

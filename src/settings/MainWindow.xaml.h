@@ -8,6 +8,7 @@
 #include "ziliu/ui/candidate_window.h"
 
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -25,11 +26,13 @@ struct MainWindow : MainWindowT<MainWindow> {
   void InitializeNavigation();
   void ShowSettingsPage(std::wstring_view page);
   void ApplyThemeFromControls();
+  void UpdateCaptionButtons();
   void UpdateAppearanceControlStates();
   void UpdatePageResponsiveLayout();
   void UpdateColorSwatches();
   void UpdateCandidatePreview();
   void EnsureCandidatePreview();
+  void ShowPreviewWithPage();
   [[nodiscard]] std::optional<RECT> CandidatePreviewBounds(RECT& viewport_bounds);
   void ReloadThemeCatalog();
   void RebuildThemeList();
@@ -44,9 +47,12 @@ struct MainWindow : MainWindowT<MainWindow> {
   bool candidate_preview_ready_ = false;
   bool candidate_preview_updating_ = false;
   bool candidate_preview_closed_ = false;
+  int preview_frames_to_wait_ = 0;
+  ULONGLONG preview_requested_ = 0;
+  winrt::event_token preview_rendering_token_{};
   bool suppress_appearance_events_ = false;
-  std::optional<bool> appearance_layout_narrow_;
   bool theme_dialog_open_ = false;
+  std::wstring current_page_ = L"common";
   bool quick_menu_animation_started_ = false;
   Microsoft::UI::Dispatching::DispatcherQueueTimer quick_menu_close_arm_timer_{nullptr};
 };
