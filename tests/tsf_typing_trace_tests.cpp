@@ -640,6 +640,75 @@ void ShiftUp(Field& field, DWORD held_ms = 0) {
   }
 }
 
+// The 中/英 sign may wait a moment for the position of the caret.
+bool ModeSignShown(DWORD wait_ms) {
+  const auto started = GetTickCount64();
+  for (;;) {
+    NextMessage();
+    const HWND sign = FindWindowW(L"Ziliu.ModeIndicator.v1", nullptr);
+    DWORD process = 0;
+    GetWindowThreadProcessId(sign, &process);
+    if (sign != nullptr && process == GetCurrentProcessId() && IsWindowVisible(sign)) return true;
+    if (GetTickCount64() - started >= wait_ms) return false;
+  }
+}
+bool ModeSignGone() {
+  const auto started = GetTickCount64();
+  while (ModeSignShown(0)) {
+    if (GetTickCount64() - started > 500) return false;
+  }
+  return true;
+}
+
+void TestModeSign(Field& field, ITfThreadMgr* manager, TfClientId client) {
+  NewBroker();
+  field.Focus();
+  auto& store = *field.store.Get();
+  store.Replace(0, static_cast<LONG>(store.text.size()), L"");
+  ShiftDown(field);
+  ShiftUp(field, 700);
+  Expect(!ModeSignShown(200), "no sign when the switch key did not switch");
+  ShiftDown(field);
+  Expect(!ModeSignShown(0), "nor before it is released");
+  ShiftUp(field);
+  Expect(ModeSignShown(500), "a switch to English shows the sign");
+  Expect(!Press(field, L'N'), "the next key still goes to the program");
+  Expect(ModeSignGone(), "and sends the sign away");
+  Type(field, "you");
+  ShiftDown(field);
+  ShiftUp(field);
+  Expect(ModeSignShown(500), "so does a switch to Chinese");
+  Expect(Press(field, L'N') && ModeSignGone(), "until pinyin is typed");
+  // Leaving Chinese with pinyin pending commits it as before.
+  store.Replace(0, static_cast<LONG>(store.text.size()), L"");
+  ShiftDown(field);
+  ShiftUp(field);
+  Expect(store.text == L"n" && ModeSignShown(500), "pending letters are committed under the sign");
+  LeaveField();
+  Expect(ModeSignGone(), "the sign does not outlive the focus");
+  field.Focus();
+  ShiftDown(field);
+  ShiftUp(field);
+  Expect(ModeSignShown(500) && Press(field, VK_ESCAPE) == false && ModeSignGone(), "any key ends it");
+
+  // Not a shortcut: another program changes the mode.
+  ComPtr<ITfCompartmentMgr> compartments;
+  ComPtr<ITfCompartment> open;
+  Field::Check(manager->QueryInterface(IID_PPV_ARGS(compartments.GetAddressOf())), "compartments");
+  Field::Check(compartments->GetCompartment(GUID_COMPARTMENT_KEYBOARD_OPENCLOSE,
+                                            open.GetAddressOf()),
+               "open/close compartment");
+  VARIANT value{};
+  value.vt = VT_I4;
+  value.lVal = 0;
+  Field::Check(open->SetValue(client, &value), "close keyboard");
+  value.lVal = 1;
+  Field::Check(open->SetValue(client, &value), "open keyboard");
+  Expect(!ModeSignShown(200), "a change from elsewhere shows nothing");
+  store.Replace(0, static_cast<LONG>(store.text.size()), L"");
+  LeaveField();
+}
+
 void TestTyping(Field& field, ITfThreadMgr* manager, TfClientId client) {
   NewBroker();
   field.Focus();
@@ -757,6 +826,9 @@ void TestPrivacy(Field& private_field, Field& password_field, Field& refusing_fi
   password_field.Focus();
   Expect(!Press(password_field, L'N') && !Press(password_field, VK_BACK),
          "a password field bypasses the input method");
+  ShiftDown(password_field);
+  ShiftUp(password_field);
+  Expect(!ModeSignShown(200), "and shows no sign for the switch key");
   Expect(g_events.empty() && g_reports.empty(), "and reports nothing");
   LeaveField();
 
@@ -907,6 +979,7 @@ int main(int argc, char** argv) {
       TestDeliveringHost(delivering);
       TestUnreadableField(unreadable);
       TestTyping(typing, manager.Get(), client);
+      TestModeSign(typing, manager.Get(), client);
       TestPrivacy(private_field, password, refusing);
       TestSwitches(switched, root / "Ziliu" / "settings.ini");
     }

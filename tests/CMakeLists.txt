@@ -58,6 +58,11 @@ ziliu_configure_target(ziliu_ui_preview_window_tests)
 add_test(NAME ziliu_ui_preview_window_tests COMMAND ziliu_ui_preview_window_tests)
 set_tests_properties(ziliu_ui_preview_window_tests PROPERTIES TIMEOUT 20)
 
+add_executable(ziliu_ui_mode_indicator_tests ui_mode_indicator_tests.cpp)
+target_link_libraries(ziliu_ui_mode_indicator_tests PRIVATE ziliu_ui)
+ziliu_configure_target(ziliu_ui_mode_indicator_tests)
+add_test(NAME ziliu_ui_mode_indicator_tests COMMAND ziliu_ui_mode_indicator_tests)
+
 add_executable(ziliu_ui_symbol_fonts_tests ui_symbol_fonts_tests.cpp)
 target_link_libraries(ziliu_ui_symbol_fonts_tests PRIVATE dwrite gdi32)
 ziliu_configure_target(ziliu_ui_symbol_fonts_tests)

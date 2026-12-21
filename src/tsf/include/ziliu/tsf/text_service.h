@@ -111,6 +111,7 @@ class TextService final : public ITfTextInputProcessorEx,
   void SynchronizeInputMode();
   void PublishInputMode();
   void ShowCandidateWindow();
+  void ShowModeIndicator(TfEditCookie cookie, ITfContext* context);
   void ResetCompositionState();
   void StartBroker();
   void ResetRuntimeState();

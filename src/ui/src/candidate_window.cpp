@@ -1,6 +1,7 @@
 #include "ziliu/ui/candidate_window.h"
 #include "candidate_coordinate_space.h"
 #include "symbol_fonts.h"
+#include "window_support.h"
 #include "native_candidate_geometry.h"
 #include "sogou_bitmap_patch.h"
 #include "sogou_gdi_raster_scale.h"
@@ -12,7 +13,6 @@
 #include <d2d1helper.h>
 #include <dwmapi.h>
 #include <windowsx.h>
-#include <UIAutomation.h>
 
 #include <algorithm>
 #include <array>
@@ -29,127 +29,9 @@
 
 namespace ziliu::ui {
 
-struct CandidateCaretMailbox {
-  std::mutex mutex;
-  HWND window = nullptr;
-  bool alive = true;
-  bool pending = false;
-  std::uint64_t revision = 0;
-  std::uint64_t completed_revision = 0;
-  std::optional<RECT> rectangle;
-};
-
-// Shared with a thread-pool callback that paces frames to the display while
-// something moves. At most one frame message is waiting at any time.
-struct CandidateFrameClock {
-  std::mutex mutex;
-  HWND window = nullptr;
-  bool running = false;
-  bool worker = false;
-  bool pending = false;
-};
-
 namespace {
 
-constexpr UINT kCaretPositionReady = WM_APP + 0x271;
-constexpr UINT kAnimationFrame = WM_APP + 0x272;
 constexpr UINT_PTR kCaretPositionTimer = 0x5A03;
-
-std::optional<RECT> ReadFocusedCaret(HWND foreground, HWND focus) {
-  using Microsoft::WRL::ComPtr;
-  DWORD process = 0;
-  const DWORD thread = GetWindowThreadProcessId(foreground, &process);
-  GUITHREADINFO info{sizeof(info)};
-  if (GetForegroundWindow() != foreground || process != GetCurrentProcessId() ||
-      !GetGUIThreadInfo(thread, &info) || info.hwndFocus != focus) {
-    return std::nullopt;
-  }
-  ComPtr<IUIAutomation2> automation;
-  // Windows rejects the earlier 30-ms setting; 100 ms is a supported bound.
-  if (FAILED(CoCreateInstance(__uuidof(CUIAutomation8), nullptr, CLSCTX_INPROC_SERVER,
-                               IID_PPV_ARGS(automation.GetAddressOf()))) ||
-      FAILED(automation->put_ConnectionTimeout(100)) ||
-      FAILED(automation->put_TransactionTimeout(100))) {
-    return std::nullopt;
-  }
-  static_cast<void>(automation->put_AutoSetFocus(FALSE));
-  ComPtr<IUIAutomationElement> element;
-  int element_process = 0;
-  if (FAILED(automation->GetFocusedElement(element.GetAddressOf())) || !element ||
-      FAILED(element->get_CurrentProcessId(&element_process)) ||
-      static_cast<DWORD>(element_process) != process) {
-    return std::nullopt;
-  }
-  ComPtr<IUIAutomationTextPattern2> pattern;
-  ComPtr<IUIAutomationTextRange> range;
-  BOOL active = FALSE;
-  if (FAILED(element->GetCurrentPatternAs(UIA_TextPattern2Id,
-          IID_PPV_ARGS(pattern.GetAddressOf()))) || !pattern ||
-      FAILED(pattern->GetCaretRange(&active, range.GetAddressOf())) || !active || !range) {
-    return std::nullopt;
-  }
-  SAFEARRAY* bounds = nullptr;
-  if (FAILED(range->GetBoundingRectangles(&bounds)) || !bounds) {
-    return std::nullopt;
-  }
-  LONG first = 0;
-  LONG last = -1;
-  double* values = nullptr;
-  std::optional<RECT> result;
-  if (SafeArrayGetDim(bounds) == 1 && SafeArrayGetElemsize(bounds) == sizeof(double) &&
-      SUCCEEDED(SafeArrayGetLBound(bounds, 1, &first)) &&
-      SUCCEEDED(SafeArrayGetUBound(bounds, 1, &last)) && last - first + 1 == 4 &&
-      SUCCEEDED(SafeArrayAccessData(bounds, reinterpret_cast<void**>(&values)))) {
-    if (std::all_of(values, values + 4, [](double v) { return std::isfinite(v) && std::abs(v) < 1000000; }) &&
-        values[2] >= 0 && values[3] > 0) {
-      result = RECT{static_cast<LONG>(std::floor(values[0])),
-                    static_cast<LONG>(std::floor(values[1])),
-                    static_cast<LONG>(std::ceil(values[0] + values[2])),
-                    static_cast<LONG>(std::ceil(values[1] + values[3]))};
-    }
-    SafeArrayUnaccessData(bounds);
-  }
-  SafeArrayDestroy(bounds);
-  ComPtr<IUIAutomationElement> current;
-  BOOL same = FALSE;
-  if (GetForegroundWindow() != foreground || !GetGUIThreadInfo(thread, &info) ||
-      info.hwndFocus != focus ||
-      FAILED(automation->GetFocusedElement(current.GetAddressOf())) || !current ||
-      FAILED(automation->CompareElements(element.Get(), current.Get(), &same)) || !same) {
-    return std::nullopt;
-  }
-  return result;
-}
-
-struct CaretQuery {
-  std::shared_ptr<CandidateCaretMailbox> mailbox;
-  std::uint64_t revision;
-  HMODULE module;
-  HWND foreground;
-  HWND focus;
-};
-
-void CALLBACK QueryCaretOnWorker(PTP_CALLBACK_INSTANCE callback, void* parameter) {
-  std::unique_ptr<CaretQuery> query(static_cast<CaretQuery*>(parameter));
-  // UI Automation can call back into the app's UI thread. Never block that
-  // thread waiting for it, and keep this DLL mapped until the callback returns.
-  FreeLibraryWhenCallbackReturns(callback, query->module);
-  std::optional<RECT> rectangle;
-  const HRESULT initialized = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-  if (SUCCEEDED(initialized)) {
-    rectangle = ReadFocusedCaret(query->foreground, query->focus);
-    CoUninitialize();
-  }
-  auto& box = *query->mailbox;
-  std::lock_guard lock(box.mutex);
-  box.pending = false;
-  box.completed_revision = query->revision;
-  box.rectangle = rectangle;
-  if (box.alive && box.window) {
-    PostMessageW(box.window, kCaretPositionReady,
-                 reinterpret_cast<WPARAM>(query->mailbox.get()), 0);
-  }
-}
 
 constexpr wchar_t kCandidateWindowClass[] = L"Ziliu.CandidateWindow.v1";
 constexpr wchar_t kCandidatePreviewClass[] = L"Ziliu.CandidatePreview.v1";
@@ -160,54 +42,6 @@ constexpr double kGrowTime = 12.0;
 constexpr double kShrinkTime = 22.0;
 constexpr UINT kFadeInDuration = 160;
 constexpr UINT kFadeOutDuration = 130;
-// Frames closer together than this are not worth the host's time.
-constexpr double kMinimumFrameInterval = 6.0;
-
-double NativeAnimationMilliseconds() {
-  static const double ticks_per_ms = [] {
-    LARGE_INTEGER frequency{};
-    QueryPerformanceFrequency(&frequency);
-    return static_cast<double>(frequency.QuadPart) / 1000.0;
-  }();
-  LARGE_INTEGER counter{};
-  QueryPerformanceCounter(&counter);
-  return static_cast<double>(counter.QuadPart) / ticks_per_ms;
-}
-
-struct FrameWorker {
-  std::shared_ptr<CandidateFrameClock> clock;
-  HMODULE module;
-};
-
-void CALLBACK PaceFramesOnWorker(PTP_CALLBACK_INSTANCE callback, void* parameter) {
-  std::unique_ptr<FrameWorker> worker(static_cast<FrameWorker*>(parameter));
-  FreeLibraryWhenCallbackReturns(callback, worker->module);
-  CallbackMayRunLong(callback);
-  auto& clock = *worker->clock;
-  double last = NativeAnimationMilliseconds() - kMinimumFrameInterval;
-  for (;;) {
-    const double waiting = NativeAnimationMilliseconds();
-    const HRESULT flushed = DwmFlush();
-    double now = NativeAnimationMilliseconds();
-    if (FAILED(flushed) || now - waiting < 0.5) {
-      Sleep(1);  // Without a compositor to wait for.
-      now = NativeAnimationMilliseconds();
-    }
-    std::lock_guard lock(clock.mutex);
-    if (!clock.running || clock.window == nullptr) {
-      clock.worker = false;
-      return;
-    }
-    if (clock.pending || now - last < kMinimumFrameInterval) continue;
-    if (!PostMessageW(clock.window, kAnimationFrame, 0, 0)) {
-      clock.running = clock.worker = false;
-      return;
-    }
-    clock.pending = true;
-    last = now;
-  }
-}
-
 constexpr float kVerticalWindowWidth = 420.0F;
 constexpr float kMinimumHorizontalWindowWidth = 280.0F;
 constexpr float kMinimumHorizontalCandidateWidth = 68.0F;
@@ -304,22 +138,6 @@ void FillCandidateRoundedRect(ID2D1Factory* factory, ID2D1RenderTarget* target,
     }
   }
   target->FillRoundedRectangle(D2D1::RoundedRect(bounds, radius, radius), brush);
-}
-
-bool UseDarkTheme(core::ThemeMode mode) {
-  if (mode == core::ThemeMode::kDark) {
-    return true;
-  }
-  if (mode == core::ThemeMode::kLight) {
-    return false;
-  }
-  DWORD use_light_theme = 1;
-  DWORD size = sizeof(use_light_theme);
-  const LSTATUS result = RegGetValueW(
-      HKEY_CURRENT_USER,
-      L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-      L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &use_light_theme, &size);
-  return result == ERROR_SUCCESS && use_light_theme == 0;
 }
 
 std::optional<std::filesystem::path> ThemesDirectoryPath() {
@@ -1261,8 +1079,8 @@ void CandidateWindow::ShowInternal(const core::CompositionSnapshot& snapshot,
 
 void CandidateWindow::StopCaretPosition() {
   if (frame_clock_) {
+    StopFrameClock(*frame_clock_);
     std::lock_guard lock(frame_clock_->mutex);
-    frame_clock_->running = false;
     frame_clock_->window = nullptr;
   }
   if (caret_mailbox_) {
@@ -1305,30 +1123,7 @@ void CandidateWindow::RequestCaretPosition() {
       ShowWindow(window_, SW_HIDE);
     }
   }
-  std::unique_lock lock(caret_mailbox_->mutex);
-  if (caret_mailbox_->pending) {
-    return;
-  }
-  ++caret_mailbox_->revision;
-  if (!caret_mailbox_->alive || caret_mailbox_->pending) {
-    return;
-  }
-  HMODULE module = nullptr;
-  if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
-          reinterpret_cast<const wchar_t*>(&QueryCaretOnWorker), &module)) {
-    lock.unlock();
-    PresentAtCaret(std::nullopt);
-    return;
-  }
-  auto query = std::make_unique<CaretQuery>(CaretQuery{
-      caret_mailbox_, caret_mailbox_->revision, module, foreground, info.hwndFocus});
-  caret_mailbox_->pending = true;
-  if (TrySubmitThreadpoolCallback(QueryCaretOnWorker, query.get(), nullptr)) {
-    static_cast<void>(query.release());
-  } else {
-    caret_mailbox_->pending = false;
-    FreeLibrary(module);
-    lock.unlock();
+  if (!QueryCaret(caret_mailbox_, foreground, info.hwndFocus)) {
     PresentAtCaret(std::nullopt);
   }
 }
@@ -1426,30 +1221,12 @@ bool CandidateWindow::NativeAnimationsEnabled() const {
 
 bool CandidateWindow::StartFrames() {
   if (!frame_clock_) return false;
-  {
-    std::lock_guard lock(frame_clock_->mutex);
-    frame_clock_->running = true;
-    if (frame_clock_->worker) return true;
-    HMODULE module = nullptr;
-    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
-                           reinterpret_cast<const wchar_t*>(&PaceFramesOnWorker), &module)) {
-      auto worker = std::make_unique<FrameWorker>(FrameWorker{frame_clock_, module});
-      if (TrySubmitThreadpoolCallback(PaceFramesOnWorker, worker.get(), nullptr)) {
-        static_cast<void>(worker.release());
-        frame_clock_->worker = true;
-        return true;
-      }
-      FreeLibrary(module);
-    }
-  }
-  return SetTimer(window_, kFrameFallbackTimer, USER_TIMER_MINIMUM, nullptr) != 0;
+  return RunFrameClock(frame_clock_) ||
+         SetTimer(window_, kFrameFallbackTimer, USER_TIMER_MINIMUM, nullptr) != 0;
 }
 
 void CandidateWindow::AdvanceFrame() {
-  if (frame_clock_) {
-    std::lock_guard lock(frame_clock_->mutex);
-    frame_clock_->pending = false;
-  }
+  if (frame_clock_) AcknowledgeFrame(*frame_clock_);
   const bool fading = AdvanceNativeFade();
   if (width_active_) {
     AdvanceNativeWidth();  // Presents the new opacity too.
@@ -1458,10 +1235,7 @@ void CandidateWindow::AdvanceFrame() {
   }
   if (width_active_ || fade_active_) return;
   KillTimer(window_, kFrameFallbackTimer);
-  if (frame_clock_) {
-    std::lock_guard lock(frame_clock_->mutex);
-    frame_clock_->running = false;
-  }
+  if (frame_clock_) StopFrameClock(*frame_clock_);
 }
 
 void CandidateWindow::StartNativeFade(float from, float to, UINT duration, bool hide_after) {

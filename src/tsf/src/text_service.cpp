@@ -12,6 +12,7 @@
 #include "ziliu/tsf/language_bar_button.h"
 #include "ziliu/tsf/module_state.h"
 #include "ziliu/ui/candidate_window.h"
+#include "ziliu/ui/mode_indicator.h"
 
 #include <shellapi.h>
 #include <wrl/client.h>
@@ -44,6 +45,7 @@ struct TextServiceState {
   core::ipc::Response pending_response;
   core::CompositionSnapshot snapshot;
   ui::CandidateWindow candidate_window;
+  ui::ModeIndicator mode_indicator;
   ITfLangBarItemMgr* language_bar_manager = nullptr;
   LanguageBarButton* language_bar_button = nullptr;
   RECT candidate_anchor{};
@@ -1315,6 +1317,7 @@ void TextService::ResetRuntimeState() {
   state_->pending_caret_back = 0;
   state_->switch_key.Clear();
   state_->candidate_window.Hide();
+  state_->mode_indicator.Hide();
   state_->broker_started = false;
 }
 
@@ -1336,6 +1339,7 @@ void TextService::AbandonSession(ITfContext* context) {
   state_->candidate_page_offset = 0;
   state_->pending_caret_back = 0;
   state_->candidate_window.Hide();
+  state_->mode_indicator.Hide();
   state_->broker_started = false;
 }
 
@@ -1438,6 +1442,7 @@ STDMETHODIMP TextService::OnSetFocus(BOOL foreground) {
     RefreshSettings(true);
     // Do not restore a candidate surface before the new context's privacy gate.
     state_->candidate_window.Hide();
+    state_->mode_indicator.Hide();
     PublishInputMode();
   } else {
     AbandonSession(nullptr);
@@ -1459,6 +1464,7 @@ STDMETHODIMP TextService::OnChange(REFGUID guid) {
 STDMETHODIMP TextService::OnSetThreadFocus() {
   RefreshSettings(true);
   state_->candidate_window.Hide();
+  state_->mode_indicator.Hide();
   PublishInputMode();
   return S_OK;
 }
@@ -1475,6 +1481,9 @@ STDMETHODIMP TextService::OnTestKeyDown(ITfContext* context, WPARAM wparam, LPAR
     return E_INVALIDARG;
   }
   *eaten = FALSE;
+  if (!IsInputModeSwitchKey(wparam)) {
+    state_->mode_indicator.Hide();
+  }
   if (context == nullptr || (activation_flags_ & TF_TMAE_SECUREMODE) != 0) {
     return S_OK;
   }
@@ -1543,6 +1552,7 @@ HRESULT TextService::HandleKeyDown(TfEditCookie cookie, ITfContext* context,
     return S_OK;
   }
   state_->switch_key.OtherKey();
+  state_->mode_indicator.Hide();  // Not every host tests a key first.
   wparam = ComposingKey(wparam);
   if (!ShouldHandleKey(wparam)) {
     ObserveApplicationKey(context, &cookie, wparam, state_->key_down_data);
@@ -2274,7 +2284,35 @@ HRESULT TextService::HandleKeyUp(TfEditCookie cookie, ITfContext* context,
                                   detail::MouseUsedSinceLastCall())) {
     return S_OK;
   }
-  return ToggleInputMode(context, eaten, true);
+  const HRESULT toggled = ToggleInputMode(context, eaten, true);
+  if (SUCCEEDED(toggled)) {
+    ShowModeIndicator(cookie, context);
+  }
+  return toggled;
+}
+
+void TextService::ShowModeIndicator(TfEditCookie cookie, ITfContext* context) {
+  using Microsoft::WRL::ComPtr;
+  HWND owner = nullptr;
+  std::optional<RECT> caret;
+  ComPtr<ITfContextView> view;
+  if (SUCCEEDED(context->GetActiveView(view.GetAddressOf()))) {
+    static_cast<void>(view->GetWnd(&owner));
+    TF_SELECTION selection{};
+    ULONG fetched = 0;
+    if (context->GetSelection(cookie, TF_DEFAULT_SELECTION, 1, &selection, &fetched) == S_OK &&
+        fetched == 1 && selection.range != nullptr) {
+      ComPtr<ITfRange> range;
+      range.Attach(selection.range);
+      RECT rectangle{};
+      BOOL clipped = FALSE;
+      // Only where the caret is: the text around it is never read.
+      if (view->GetTextExt(cookie, range.Get(), &rectangle, &clipped) == S_OK) {
+        caret = rectangle;
+      }
+    }
+  }
+  state_->mode_indicator.Show(state_->chinese_mode, owner, caret, state_->settings.theme_mode);
 }
 
 STDMETHODIMP TextService::OnPreservedKey(ITfContext* context, REFGUID guid, BOOL* eaten) {

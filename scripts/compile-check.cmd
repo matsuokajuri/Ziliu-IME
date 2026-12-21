@@ -48,6 +48,10 @@ call :compile "!ROOT!\src\ipc\src\pipe_server.cpp" ipc_server /I"!ROOT!\src\core
 if errorlevel 1 exit /b !errorlevel!
 call :compile "!ROOT!\src\ui\src\candidate_window.cpp" ui_candidate /I"!ROOT!\src\core\include" /I"!ROOT!\src\ui\include"
 if errorlevel 1 exit /b !errorlevel!
+call :compile "!ROOT!\src\ui\src\window_support.cpp" ui_window_support /I"!ROOT!\src\core\include" /I"!ROOT!\src\ui\include"
+if errorlevel 1 exit /b !errorlevel!
+call :compile "!ROOT!\src\ui\src\mode_indicator.cpp" ui_mode_indicator /I"!ROOT!\src\core\include" /I"!ROOT!\src\ui\include"
+if errorlevel 1 exit /b !errorlevel!
 call :compile "!ROOT!\src\tsf\src\text_service.cpp" tsf_service /I"!ROOT!\src\core\include" /I"!ROOT!\src\ipc\include" /I"!ROOT!\src\tsf\include" /I"!ROOT!\src\ui\include"
 if errorlevel 1 exit /b !errorlevel!
 call :compile "!ROOT!\src\tsf\src\language_bar_button.cpp" tsf_language_bar /I"!ROOT!\src\tsf\include"
