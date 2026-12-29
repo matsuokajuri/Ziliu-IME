@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <iostream>
 #include <string>
+#include <tuple>
 #include <utility>
 
 namespace {
@@ -97,6 +98,46 @@ int main(int argc, char** argv) {
         }
       }
       Expect(First(*engine, L"d") == L"的", "single letters keep their first candidate");
+      Expect(First(*engine, L"b") == L"吧" && engine->Snapshot().candidates[1].text == L"把",
+             "b offers the particle first");
+      // A rare character read "bun" must not swallow the start of the next word.
+      Expect(First(*engine, L"nengbun") == L"能不能" && First(*engine, L"yebun") == L"也不能" &&
+                 First(*engine, L"bun") == L"不能",
+             "bu + n is read as two syllables");
+
+      // Common characters stay first however often another one was chosen.
+      const auto after = [&](std::wstring_view context, std::wstring_view keys) {
+        engine->Reset();
+        engine->SetLeftContext(context);
+        for (const wchar_t key : keys) static_cast<void>(engine->ProcessLetter(key));
+        const auto shown = engine->Snapshot().candidates;
+        return shown.empty() ? std::wstring() : shown.front().text;
+      };
+      const auto learn = [&](std::wstring_view keys, std::wstring_view text) {
+        for (int count = 0; count < 3; ++count) {
+          static_cast<void>(First(*engine, keys));
+          const auto shown = engine->Snapshot().candidates;
+          for (std::size_t index = 0; index < shown.size(); ++index) {
+            if (shown[index].text == text) {
+              static_cast<void>(engine->Select(index));
+              break;
+            }
+          }
+        }
+      };
+      for (const auto& [keys, common, other] :
+           {std::tuple{L"zai", L"在", L"再"}, std::tuple{L"ba", L"把", L"吧"},
+            std::tuple{L"you", L"有", L"又"}, std::tuple{L"li", L"里", L"离"},
+            std::tuple{L"ge", L"个", L"歌"}, std::tuple{L"shi", L"是", L"时"}}) {
+        learn(keys, other);
+        Expect(First(*engine, keys) == common, "a learned homophone does not displace the usual one");
+      }
+      Expect(after(L"到", L"shi") == L"时" && after(L"唱", L"ge") == L"歌" &&
+                 after(L"这", L"ge") == L"个" && after(L"我", L"shi") == L"是" &&
+                 after(L"好。", L"shi") == L"是",
+             "ge and shi follow the text before the caret");
+      Expect(First(*engine, L"shi") == L"是" && First(*engine, L"shijian") == L"时间",
+             "no context, and longer input, are unaffected");
     }
     engine->SetChineseCandidatesOnly(false);
     // Symbols and emoji by pinyin: fifth or later, with the words before them kept.

@@ -50,13 +50,17 @@ patch:
     - "x\t下"
     - "c\t从"
     - "zh\t这 中"
-    - "b\t把 吧"
+    - "b\t吧 把"
     - "n\t你"
     - "m\t吗 没"
   engine/filters/@after 7: lua_filter@*ziliu_lelai
+  # zai、ba、you、li、ge、shi 单打时常用字固定在第一位，其中 ge、shi 看前文。
+  engine/filters/@after 8: lua_filter@*ziliu_common_first
 
   # 音节内相邻字母打反，与 data/ziliu/rime_ice.custom.yaml 相同。
   speller/algebra/+:
+    # 大字表里只有生僻字“𡎛”读 bun，它却让 nengbun（能不能）、yebun（也不能）被切成 neng bun。
+    - erase/^bun$/
     - fuzz/^((?:[zcs]h|[bpmfdtnlgkhjqxrzcsyw]))an$/$1na/
     - fuzz/^((?:[zcs]h|[bpmfdtnlgkhjqxrzcsyw]))en$/$1ne/
     - fuzz/^((?:[zcs]h|[bpmfdtnlgkhjqxrzcsyw]))in$/$1ni/
