@@ -202,6 +202,28 @@ int main(int argc, char** argv) {
              "a fallback font leaves the baseline alone");
     }
   }
+  // The same where Windows' own font is the only one: the label then decides the
+  // baseline, whichever fonts this machine has.
+  const wchar_t* const only_yahei[] = {L"Microsoft YaHei UI"};
+  const auto plain_fallback = ziliu::ui::detail::CreateHanFallback(factory.Get(), only_yahei, 1);
+  ComPtr<IDWriteTextFormat> plain;
+  Expect(plain_fallback != nullptr &&
+             SUCCEEDED(factory->CreateTextFormat(
+                 L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+                 DWRITE_FONT_STRETCH_NORMAL, 17, L"zh-CN", &plain)),
+         "a format with one fallback font");
+  if (plain != nullptr) {
+    ziliu::ui::detail::UseHanFallback(plain_fallback.Get(), plain.Get());
+    plain->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    for (const auto& [ordinary, special] :
+         {std::pair{L"5.国", L"5.㐂"}, {L"5.国", L"5.\U00020BB7"}, {L"5.国", L"5.√"},
+          {L"5.国", L"5.\U0001F602"}, {L"国", L"㐂"}, {L"国", L"\U00020BB7"}}) {
+      const float expected = Inspect(factory.Get(), plain.Get(), ordinary).baseline;
+      const float shown = Inspect(factory.Get(), plain.Get(), special).baseline;
+      Expect(shown > expected - 0.5F && shown < expected + 0.5F,
+             "special characters stay level with ordinary neighbours");
+    }
+  }
   // GDI text: a font without the characters is noticed, one that has them is not.
   const HDC dc = CreateCompatibleDC(nullptr);
   for (const auto& [family, lacks] : {std::pair{L"Microsoft YaHei UI", false}, {L"Segoe UI", true}}) {

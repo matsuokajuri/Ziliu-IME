@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -142,7 +143,9 @@ inline constexpr const wchar_t* kHanFallbackFamilies[] = {
     L"Plangothic P1",      L"Plangothic P2", L"致一黑體_傳承形",    L"ZevHeiTC-N Dev",
     L"Chiron Hei HK",      L"WenYuan Sans SC", L"WenQuanYi Zen Hei"};
 
-inline Microsoft::WRL::ComPtr<IDWriteFontFallback> CreateHanFallback(IDWriteFactory* factory) {
+inline Microsoft::WRL::ComPtr<IDWriteFontFallback> CreateHanFallback(
+    IDWriteFactory* factory, const wchar_t* const* families = kHanFallbackFamilies,
+    std::size_t family_count = std::size(kHanFallbackFamilies)) {
   Microsoft::WRL::ComPtr<IDWriteFactory2> factory2;
   Microsoft::WRL::ComPtr<IDWriteFontFallbackBuilder> builder;
   Microsoft::WRL::ComPtr<IDWriteFontFallback> system;
@@ -155,7 +158,8 @@ inline Microsoft::WRL::ComPtr<IDWriteFontFallback> CreateHanFallback(IDWriteFact
   constexpr DWRITE_UNICODE_RANGE kHan[] = {
       {0x3400, 0x4DBF}, {0x4E00, 0x9FFF}, {0xF900, 0xFAFF}, {0x20000, 0x3FFFD}};
   // One mapping each: a font without the character passes it on to the next.
-  for (const wchar_t* family : kHanFallbackFamilies) {
+  for (std::size_t index = 0; index < family_count; ++index) {
+    const wchar_t* family = families[index];
     if (FAILED(builder->AddMapping(kHan, static_cast<UINT32>(std::size(kHan)), &family, 1))) {
       return nullptr;
     }
@@ -195,6 +199,24 @@ inline bool LacksHan(HDC dc, std::wstring_view text) {
   return false;
 }
 
+// `text` with an ordinary Chinese character for each emoji, mathematical sign and
+// rare character: what a neighbour of it looks like.
+inline std::wstring OrdinaryText(std::wstring_view text, const std::vector<TextRun>& emoji,
+                                 const std::vector<TextRun>& math) {
+  std::wstring ordinary(text);
+  for (const auto* runs : {&emoji, &math}) {
+    for (const auto& run : *runs) ordinary.replace(run.start, run.length, run.length, L'\u56FD');
+  }
+  for (std::size_t index = 0; index < ordinary.size(); ++index) {
+    if (!HasRareHan(std::wstring_view(ordinary).substr(index, 2))) continue;
+    const bool pair = ordinary[index] >= 0xD840 && ordinary[index] <= 0xD8BF;
+    if (pair || HasRareHan(std::wstring_view(ordinary).substr(index, 1))) {
+      ordinary.replace(index, pair ? 2 : 1, 1, L'\u56FD');
+    }
+  }
+  return ordinary;
+}
+
 // Emoji and mathematics use fonts made for them whether or not the candidate
 // font has the characters; DirectWrite still falls back for what those lack.
 inline void UseSymbolFonts(IDWriteFactory* factory, IDWriteTextFormat* format,
@@ -203,12 +225,15 @@ inline void UseSymbolFonts(IDWriteFactory* factory, IDWriteTextFormat* format,
   const auto math = FindMathRuns(text, emoji);
   if (emoji.empty() && math.empty() && !HasRareHan(text)) return;
   // Cambria Math has lines several times as high as its text, and emoji lines
-  // and fallback lines are higher too. Keep the line and the baseline an ordinary character of the
-  // candidate font has, so that neighbours stay aligned.
+  // and fallback lines are higher too. Keep the line and the baseline the same text has with
+  // ordinary characters, so that neighbours stay aligned. Its label counts: a candidate font
+  // without Chinese has another baseline than the font its characters come from.
   Microsoft::WRL::ComPtr<IDWriteTextLayout> ordinary;
   DWRITE_LINE_METRICS line{};
   UINT32 lines = 0;
-  if (SUCCEEDED(factory->CreateTextLayout(L"\u56FD", 1, format, 1000.0F, 1000.0F, &ordinary)) &&
+  const std::wstring plain = OrdinaryText(text, emoji, math);
+  if (SUCCEEDED(factory->CreateTextLayout(plain.c_str(), static_cast<UINT32>(plain.size()), format,
+                                          1.0e6F, 1000.0F, &ordinary)) &&
       SUCCEEDED(ordinary->GetLineMetrics(&line, 1, &lines)) && lines == 1) {
     static_cast<void>(
         layout->SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, line.height, line.baseline));
