@@ -13,6 +13,7 @@
 namespace ziliu::ui {
 struct ModeIndicatorTestAccess {
   static float Opacity(const ModeIndicator& indicator) { return indicator.opacity_; }
+  static LONG Size(const ModeIndicator& indicator) { return indicator.size_; }
   static std::vector<std::uint32_t> Pixels(const ModeIndicator& indicator) {
     DIBSECTION section{};
     if (GetObjectW(indicator.bitmap_, sizeof(section), &section) != sizeof(section)) return {};
@@ -89,7 +90,10 @@ void CheckWindow() {
   const auto started = GetTickCount64();
   Expect(PumpUntil(1000, [&] { return Access::Opacity(indicator) == 1.0F; }), "it becomes opaque");
   const auto english = Access::Pixels(indicator);
-  Expect(!english.empty() && english.front() >> 24U < 8U && english[english.size() / 2] >> 24U == 255U,
+  // The middle of the middle row: at an even size, half the pixels end at the left edge.
+  const auto side = static_cast<std::size_t>(Access::Size(indicator));
+  Expect(!english.empty() && english.front() >> 24U < 8U &&
+             english[side / 2 * side + side / 2] >> 24U == 255U,
          "a filled sign with a clear corner");
 
   // Switched back at once: the same window says the other thing, for its full time.
