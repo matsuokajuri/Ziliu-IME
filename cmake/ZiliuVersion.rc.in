@@ -1,5 +1,8 @@
 #include <windows.h>
 
+// The first icon: Windows shows that of ZiliuTIP.dll in its input method list.
+101 ICON "@PROJECT_SOURCE_DIR@/src/ui/resources/ziliu.ico"
+
 1 VERSIONINFO
  FILEVERSION @ZILIU_FILE_VERSION@
  PRODUCTVERSION @ZILIU_FILE_VERSION@

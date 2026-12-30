@@ -1619,6 +1619,16 @@ void MainWindow::ConfigureWindow(bool quick_menu, int anchor_x, int anchor_y) {
   };
 
   if (!quick_menu) {
+    // 101 is the icon in ZiliuSettings.rc, for the taskbar and Alt+Tab.
+    for (const auto& [kind, metric] : {std::pair{ICON_BIG, SM_CXICON}, {ICON_SMALL, SM_CXSMICON}}) {
+      const int size = GetSystemMetricsForDpi(metric, dpi);
+      const HANDLE icon = LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(101), IMAGE_ICON,
+                                     size, size, LR_SHARED);
+      if (icon != nullptr) {
+        SendMessageW(window_handle, WM_SETICON, static_cast<WPARAM>(kind),
+                     reinterpret_cast<LPARAM>(icon));
+      }
+    }
     ExtendsContentIntoTitleBar(true);
     SetTitleBar(SettingsTitleBar());
     AppWindow().TitleBar().PreferredHeightOption(
