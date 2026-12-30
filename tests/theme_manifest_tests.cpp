@@ -44,6 +44,13 @@ int main() {
   using ziliu::core::ThemeSeparator;
 
   auto manifest = ziliu::core::MakeDefaultThemeManifest();
+  // The built-in theme has its own colors; what other themes leave out keeps the old ones.
+  Expect(manifest.light.palette.background == 0xFFF7F7F1 &&
+             manifest.light.palette.highlighted_candidate_text == 0xFF287B6C,
+         "the built-in theme uses the colors of the logo");
+  Expect(ziliu::core::ThemePalette{}.background == 0xFFFAFAFA &&
+             ziliu::core::ThemePalette{}.highlighted_candidate_text == 0xFF0067C0,
+         "other themes keep their fallback colors");
   manifest.name = "字流默认 🌊";
   manifest.homepage.clear();
   manifest.preview_asset = "preview.png";

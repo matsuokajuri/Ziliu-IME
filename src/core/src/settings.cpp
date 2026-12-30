@@ -137,10 +137,10 @@ Settings ResolveEffectiveCandidateAppearanceSettings(const Settings& settings) {
 
 CandidatePalette ResolveCandidatePalette(const Settings& settings, bool dark_theme) {
   CandidatePalette palette;
-  palette.preedit_color = dark_theme ? 0xF5F6F7 : 0x202124;
-  palette.highlighted_candidate_color = dark_theme ? 0x75B6E7 : 0x0067C0;
-  palette.candidate_text_color = dark_theme ? 0xF5F6F7 : 0x202124;
-  palette.candidate_background_color = dark_theme ? 0x202124 : 0xFAFAFA;
+  palette.preedit_color = dark_theme ? 0xE6EFE9 : 0x243A36;
+  palette.highlighted_candidate_color = dark_theme ? 0x6CC3B0 : 0x287B6C;
+  palette.candidate_text_color = dark_theme ? 0xE6EFE9 : 0x243A36;
+  palette.candidate_background_color = dark_theme ? 0x1B2A26 : 0xF7F7F1;
 
   const bool custom_background_matches_theme =
       IsDarkColor(settings.candidate_background_color) == dark_theme;

@@ -1652,6 +1652,8 @@ const core::ThemeSurface& CandidateWindow::ActiveThemeSurface() const {
 
 CandidateWindow::RenderPalette CandidateWindow::ResolveRenderPalette() const {
   RenderPalette palette;
+  const std::uint32_t border = UsesNativeDefaultTheme() ? (dark_theme_ ? 0xFF4F6A61U : 0xFF243A36U)
+                                                        : (dark_theme_ ? 0xFF5F6368U : 0xFF3A3A3AU);
   if (settings_.custom_candidate_colors) {
     const auto configured = core::ResolveCandidatePalette(settings_, dark_theme_);
     palette.preedit = RgbColor(configured.preedit_color);
@@ -1662,7 +1664,7 @@ CandidateWindow::RenderPalette CandidateWindow::ResolveRenderPalette() const {
   palette.highlighted_background = RgbColor(configured.highlight_background_color);
   palette.separator = palette.muted;
   palette.surface_border =
-      ArgbColor(dark_theme_ ? 0xFF5F6368U : 0xFF3A3A3AU);
+      ArgbColor(border);
     if (const auto& separator = ActiveThemeSurface().separator;
         separator.has_value() && separator->color.has_value()) {
       palette.separator = ArgbColor(*separator->color);
@@ -1678,7 +1680,7 @@ CandidateWindow::RenderPalette CandidateWindow::ResolveRenderPalette() const {
   palette.highlighted_background = ArgbColor(configured.highlighted_background);
   palette.separator = ArgbColor(configured.separator);
   palette.surface_border =
-      ArgbColor(dark_theme_ ? 0xFF5F6368U : 0xFF3A3A3AU);
+      ArgbColor(border);
   if (const auto& separator = ActiveThemeSurface().separator;
       separator.has_value() && separator->color.has_value()) {
     palette.separator = ArgbColor(*separator->color);

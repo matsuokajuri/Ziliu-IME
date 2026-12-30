@@ -13,27 +13,32 @@
         <Grid.Resources>
             <ResourceDictionary>
                 <ResourceDictionary.ThemeDictionaries>
-                    <ResourceDictionary x:Key="Light"><LinearGradientBrush x:Key="PreviewBackdropBrush" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#E9F1FB" Offset="0"/><GradientStop Color="#F5F1FA" Offset="1"/></LinearGradientBrush></ResourceDictionary>
-                    <ResourceDictionary x:Key="Dark"><LinearGradientBrush x:Key="PreviewBackdropBrush" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#263242" Offset="0"/><GradientStop Color="#322C3C" Offset="1"/></LinearGradientBrush></ResourceDictionary>
-                    <ResourceDictionary x:Key="HighContrast"><SolidColorBrush x:Key="PreviewBackdropBrush" Color="{ThemeResource SystemColorWindowColor}"/></ResourceDictionary>
+                    <ResourceDictionary x:Key="Light"><LinearGradientBrush x:Key="PreviewBackdropBrush" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#E6EBE3" Offset="0"/><GradientStop Color="#D8E4DC" Offset="1"/></LinearGradientBrush><LinearGradientBrush x:Key="ZiliuPaperBrush" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#F7F7F1" Offset="0"/><GradientStop Color="#E6EBE3" Offset="1"/></LinearGradientBrush><SolidColorBrush x:Key="ZiliuInkBrush" Color="#243A36"/></ResourceDictionary>
+                    <ResourceDictionary x:Key="Dark"><LinearGradientBrush x:Key="PreviewBackdropBrush" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#22352F" Offset="0"/><GradientStop Color="#2A403A" Offset="1"/></LinearGradientBrush><LinearGradientBrush x:Key="ZiliuPaperBrush" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#14201D" Offset="0"/><GradientStop Color="#1B2A26" Offset="1"/></LinearGradientBrush><SolidColorBrush x:Key="ZiliuInkBrush" Color="#E6EFE9"/></ResourceDictionary>
+                    <ResourceDictionary x:Key="HighContrast"><SolidColorBrush x:Key="PreviewBackdropBrush" Color="{ThemeResource SystemColorWindowColor}"/><SolidColorBrush x:Key="ZiliuPaperBrush" Color="{ThemeResource SystemColorWindowColor}"/><SolidColorBrush x:Key="ZiliuInkBrush" Color="{ThemeResource SystemColorWindowTextColor}"/></ResourceDictionary>
                 </ResourceDictionary.ThemeDictionaries>
                 <Style x:Key="ZiliuTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource TitleTextBlockStyle}">
+                    <Setter Property="Foreground" Value="{ThemeResource ZiliuInkBrush}"/>
                     <Setter Property="FontFamily" Value="{StaticResource ZiliuContentFontFamily}"/>
                     <Setter Property="FontWeight" Value="Medium"/>
                 </Style>
                 <Style x:Key="ZiliuSubtitleStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+                    <Setter Property="Foreground" Value="{ThemeResource ZiliuInkBrush}"/>
                     <Setter Property="FontFamily" Value="{StaticResource ZiliuContentFontFamily}"/>
                     <Setter Property="FontWeight" Value="Medium"/>
                 </Style>
                 <Style x:Key="ZiliuBodyStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+                    <Setter Property="Foreground" Value="{ThemeResource ZiliuInkBrush}"/>
                     <Setter Property="FontFamily" Value="{StaticResource ZiliuContentFontFamily}"/>
                     <Setter Property="FontWeight" Value="Normal"/>
                 </Style>
                 <Style x:Key="ZiliuCaptionStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                    <Setter Property="Foreground" Value="{ThemeResource ZiliuInkBrush}"/>
                     <Setter Property="FontFamily" Value="{StaticResource ZiliuContentFontFamily}"/>
                     <Setter Property="FontWeight" Value="Normal"/>
                 </Style>
                 <Style x:Key="SectionLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+                    <Setter Property="Foreground" Value="{ThemeResource ZiliuInkBrush}"/>
                     <Setter Property="FontFamily" Value="{StaticResource ZiliuContentFontFamily}"/>
                     <Setter Property="FontWeight" Value="Medium"/>
                     <Setter Property="Margin" Value="2,28,0,8"/>
@@ -130,7 +135,7 @@
             </ResourceDictionary>
         </Grid.Resources>
 
-        <Grid x:Name="SettingsRoot">
+        <Grid x:Name="SettingsRoot" Background="{ThemeResource ZiliuPaperBrush}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="48" />
                 <RowDefinition Height="*" />

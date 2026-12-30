@@ -1430,14 +1430,25 @@ ThemeManifest MakeDefaultThemeManifest() {
   manifest.license = "GPL-3.0-only";
   manifest.description = "字流内置的简洁候选窗口主题";
 
+  // 松烟, the colors of the logo. Set here and not as the defaults of ThemePalette,
+  // which fill in what the manifests of other themes leave out.
+  auto& light = manifest.light.palette;
+  light.preedit_text = 0xFF243A36;
+  light.candidate_text = 0xFF243A36;
+  light.highlighted_candidate_text = 0xFF287B6C;
+  light.background = 0xFFF7F7F1;
+  light.highlighted_background = 0xFFE6EBE3;
+  light.muted_text = 0xFF5D7068;
+  light.separator = 0xFFCFDBD4;
+
   ThemeAppearance dark;
-  dark.palette.preedit_text = 0xFFF5F6F7;
-  dark.palette.candidate_text = 0xFFF5F6F7;
-  dark.palette.highlighted_candidate_text = 0xFF80C8FF;
-  dark.palette.background = 0xFF202124;
-  dark.palette.highlighted_background = 0xFF123A59;
-  dark.palette.muted_text = 0xFFA7AFBA;
-  dark.palette.separator = 0xFF4B5159;
+  dark.palette.preedit_text = 0xFFE6EFE9;
+  dark.palette.candidate_text = 0xFFE6EFE9;
+  dark.palette.highlighted_candidate_text = 0xFF6CC3B0;
+  dark.palette.background = 0xFF1B2A26;
+  dark.palette.highlighted_background = 0xFF24423B;
+  dark.palette.muted_text = 0xFF9DB3AA;
+  dark.palette.separator = 0xFF3A524B;
   manifest.dark = std::move(dark);
   return manifest;
 }

@@ -275,14 +275,14 @@ bool ModeIndicator::Draw() {
   target->BeginDraw();
   target->Clear(D2D1::ColorF(0.0F, 0.0F, 0.0F, 0.0F));
   detail::DrawNativeCandidateShadow(d2d_.Get(), target.Get(), content, kCornerRadius, 1.0F, dark_);
-  brush->SetColor(D2D1::ColorF(dark_ ? 0x2B2D30 : 0xFAFAFA));
+  brush->SetColor(D2D1::ColorF(dark_ ? 0x1B2A26 : 0xF7F7F1));
   target->FillRoundedRectangle({content, kCornerRadius, kCornerRadius}, brush.Get());
-  brush->SetColor(D2D1::ColorF(dark_ ? 0x45484D : 0xD9DCE1));
+  brush->SetColor(D2D1::ColorF(dark_ ? 0x3A524B : 0xCFDBD4));
   const D2D1_RECT_F border = D2D1::RectF(content.left + 0.5F, content.top + 0.5F,
                                          content.right - 0.5F, content.bottom - 0.5F);
   target->DrawRoundedRectangle({border, kCornerRadius - 0.5F, kCornerRadius - 0.5F}, brush.Get());
-  brush->SetColor(chinese_mode_ ? D2D1::ColorF(dark_ ? 0x75B6E7 : 0x0067C0)
-                                : D2D1::ColorF(dark_ ? 0xF5F6F7 : 0x202124));
+  brush->SetColor(chinese_mode_ ? D2D1::ColorF(dark_ ? 0x6CC3B0 : 0x287B6C)
+                                : D2D1::ColorF(dark_ ? 0xE6EFE9 : 0x243A36));
   target->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
   target->DrawText(chinese_mode_ ? L"中" : L"英", 1, format.Get(), content, brush.Get());
   return SUCCEEDED(target->EndDraw());

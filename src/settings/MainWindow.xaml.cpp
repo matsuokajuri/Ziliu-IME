@@ -1911,12 +1911,12 @@ void MainWindow::InitializeNavigation() {
     CandidateCountCombo().SelectedIndex(2);
     CandidatePageModeCombo().SelectedIndex(0);
     CustomColorsToggle().IsOn(false);
-    PreeditColorPicker().Color(ToColor(0x202124));
-    HighlightedColorPicker().Color(ToColor(0x0067C0));
-    CandidateTextColorPicker().Color(ToColor(0x202124));
-    BackgroundColorPicker().Color(ToColor(0xFAFAFA));
-    CustomFontsToggle().IsOn(false);
     const ziliu::core::Settings defaults;
+    PreeditColorPicker().Color(ToColor(defaults.preedit_color));
+    HighlightedColorPicker().Color(ToColor(defaults.highlighted_candidate_color));
+    CandidateTextColorPicker().Color(ToColor(defaults.candidate_text_color));
+    BackgroundColorPicker().Color(ToColor(defaults.candidate_background_color));
+    CustomFontsToggle().IsOn(false);
     SelectFontComboBox(CandidateChineseFontCombo(), defaults.candidate_chinese_font_family,
                        L"Microsoft YaHei UI");
     SelectFontComboBox(CandidateEnglishFontCombo(), defaults.candidate_english_font_family,

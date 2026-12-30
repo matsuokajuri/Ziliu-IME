@@ -93,10 +93,10 @@ struct Settings {
   std::string active_theme_id = "org.ziliu.default";
   CandidatePageMode candidate_page_mode = CandidatePageMode::kSingleLine;
   bool custom_candidate_colors = false;
-  std::uint32_t preedit_color = 0x202124;
-  std::uint32_t highlighted_candidate_color = 0x0067C0;
-  std::uint32_t candidate_text_color = 0x202124;
-  std::uint32_t candidate_background_color = 0xFAFAFA;
+  std::uint32_t preedit_color = 0x243A36;
+  std::uint32_t highlighted_candidate_color = 0x287B6C;
+  std::uint32_t candidate_text_color = 0x243A36;
+  std::uint32_t candidate_background_color = 0xF7F7F1;
   bool custom_candidate_fonts = false;
   std::string candidate_chinese_font_family = "Source Han Sans SC";
   std::string candidate_english_font_family = "Segoe UI Variable Text";

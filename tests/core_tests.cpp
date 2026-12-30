@@ -533,10 +533,10 @@ int main() {
 
   const auto light_palette = ziliu::core::ResolveCandidatePalette(defaults, false);
   const auto dark_palette = ziliu::core::ResolveCandidatePalette(defaults, true);
-  Expect(light_palette.candidate_background_color == 0xFAFAFA &&
-             light_palette.candidate_text_color == 0x202124 &&
-             dark_palette.candidate_background_color == 0x202124 &&
-             dark_palette.candidate_text_color == 0xF5F6F7,
+  Expect(light_palette.candidate_background_color == 0xF7F7F1 &&
+             light_palette.candidate_text_color == 0x243A36 &&
+             dark_palette.candidate_background_color == 0x1B2A26 &&
+             dark_palette.candidate_text_color == 0xE6EFE9,
          "candidate palettes should follow the selected light or dark mode");
   auto custom_palette_settings = defaults;
   custom_palette_settings.custom_candidate_colors = true;

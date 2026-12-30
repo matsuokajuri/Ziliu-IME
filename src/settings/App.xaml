@@ -9,6 +9,14 @@
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
+            <!-- 松烟: controls derive their accent from these instead of the Windows accent color. -->
+            <Color x:Key="SystemAccentColor">#287B6C</Color>
+            <Color x:Key="SystemAccentColorLight1">#469C8B</Color>
+            <Color x:Key="SystemAccentColorLight2">#6CC3B0</Color>
+            <Color x:Key="SystemAccentColorLight3">#93D6C7</Color>
+            <Color x:Key="SystemAccentColorDark1">#287B6C</Color>
+            <Color x:Key="SystemAccentColorDark2">#1F6458</Color>
+            <Color x:Key="SystemAccentColorDark3">#174B42</Color>
             <FontFamily x:Key="ZiliuContentFontFamily">Source Han Sans SC</FontFamily>
             <FontFamily x:Key="ContentControlThemeFontFamily">Source Han Sans SC</FontFamily>
         </ResourceDictionary>
