@@ -645,10 +645,13 @@ bool ModeSignShown(DWORD wait_ms) {
   const auto started = GetTickCount64();
   for (;;) {
     NextMessage();
-    const HWND sign = FindWindowW(L"Ziliu.ModeIndicator.v1", nullptr);
-    DWORD process = 0;
-    GetWindowThreadProcessId(sign, &process);
-    if (sign != nullptr && process == GetCurrentProcessId() && IsWindowVisible(sign)) return true;
+    // An installed Ziliu keeps such windows in other programs: look past them.
+    HWND sign = nullptr;
+    while ((sign = FindWindowExW(nullptr, sign, L"Ziliu.ModeIndicator.v1", nullptr)) != nullptr) {
+      DWORD process = 0;
+      GetWindowThreadProcessId(sign, &process);
+      if (process == GetCurrentProcessId() && IsWindowVisible(sign)) return true;
+    }
     if (GetTickCount64() - started >= wait_ms) return false;
   }
 }
