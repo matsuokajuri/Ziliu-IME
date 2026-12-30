@@ -1,34 +1,49 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/ziliu-cover-dark.svg">
-    <img src="docs/assets/ziliu-cover.svg" alt="字流原创概念插画：流动字形、候选排版与主题色，非软件截图。" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-hero-dark.png">
+    <img src="docs/assets/readme-hero-light.png" alt="字流：Windows 原生中文输入法。候选栏里输入 rangwenziliudong，首选是“让文字流动”。" width="100%">
   </picture>
 </p>
 
 <h1 align="center">字流 / Ziliu</h1>
-<p align="center">面向 Windows 的原生中文输入法<br>基于 Rime 与雾凇拼音，提供可定制候选栏及部分搜狗 SSF 皮肤支持</p>
+<p align="center">面向 Windows 的原生中文输入法<br>基于 Rime 与雾凇拼音，候选栏可定制，支持部分搜狗 SSF 皮肤</p>
 
 <p align="center">
-  <a href="https://ziliu-ime.matsuokajuri.chatgpt.site">官网</a> ·
+  <a href="https://github.com/matsuokajuri/Ziliu-IME/actions/workflows/build.yml"><img src="https://github.com/matsuokajuri/Ziliu-IME/actions/workflows/build.yml/badge.svg?branch=main" alt="main 分支构建状态"></a>
+  <a href="https://github.com/matsuokajuri/Ziliu-IME/releases/tag/v0.1.0-alpha.1"><img src="https://img.shields.io/badge/release-0.1.0--alpha.1-287b6c" alt="版本 0.1.0-alpha.1"></a>
+  <img src="https://img.shields.io/badge/Windows%2011-x64-287b6c" alt="Windows 11 x64">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-287b6c" alt="许可证 GPL-3.0-only"></a>
+</p>
+
+<p align="center">
   <strong><a href="https://github.com/matsuokajuri/Ziliu-IME/releases/tag/v0.1.0-alpha.1">下载 Alpha</a></strong> ·
   <a href="docs/getting-started.md">安装指南</a> ·
-  <a href="#配置与皮肤">皮肤配置</a> ·
+  <a href="https://ziliu-ime.matsuokajuri.chatgpt.site">官网</a> ·
   <a href="docs/DEVELOPMENT.md">开发文档</a> ·
   <a href="https://github.com/matsuokajuri/Ziliu-IME/issues">问题反馈</a> ·
   <a href="#english">English</a>
 </p>
-<p align="center"><strong>0.1.0-alpha.1 · 未签名测试版</strong> · Windows 11 x64 · <a href="LICENSE">GPL-3.0-only</a></p>
-<p align="center"><sub>封面是原创视觉概念，展示字形、候选排版与主题色；非软件截图。</sub></p>
 
-字流希望让日常中文输入更清爽、可控：让熟悉的 Rime 输入能力进入 Windows 原生应用，也让候选栏适应自己的桌面。**这里是字流的主仓库**，包含第一方源码、测试、数据覆盖层和构建脚本。
+> [!NOTE]
+> 字流处于早期测试，安装包**未签名**。本页图片来自 `main` 源码，比公开的 Alpha 包新；差别见[源码版新增](#源码版新增)。
 
-## 三个值得了解的特色
+## 打字的样子
 
-**本机输入引擎。** librime 与雾凇拼音提供拼音、简拼、拼写纠错及可选模糊音，支持简繁、中英文与标点切换。输入引擎在本机运行，当前产品没有云同步、在线候选或遥测模块。
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-features-dark.png">
+  <img src="docs/assets/readme-features-light.png" alt="四个候选栏：jiayouzh 出“加油站”，shunbain 出“顺便”，xiaolian 的第五个候选是笑脸表情，zhongwenshurufa 出“中文输入法”。" width="100%">
+</picture>
 
-**原生 Windows 集成。** 通过 Text Services Framework（TSF）接入应用，以独立 Broker 承载引擎会话，并提供原生候选栏、WinUI 3 设置和快捷菜单。应用兼容性仍在持续验证。
+<sub>候选栏由字流的渲染代码直接画出，候选来自白霜拼音方案和空的用户词库，输入为演示用词；背景与说明文字是排版。</sub>
 
-**候选栏由你定制。** 调整横向或纵向布局、候选数量、字体、颜色与缩放；使用主题资源，或导入部分搜狗 `.ssf` 皮肤。SSF 的裁切、布局和素材表现仍在完善，不保证与原皮肤逐像素一致。
+- **引擎在本机。** librime 与雾凇拼音提供拼音、简拼、拼写纠错和可选模糊音，支持简繁、中英文与标点切换。没有云同步、在线候选或遥测。
+- **原生接入 Windows。** 通过 Text Services Framework（TSF）进入应用，引擎会话放在独立的 Broker 进程里，候选栏原生绘制。应用兼容性仍在持续验证。
+- **候选栏由你定制。** 横排或竖排、候选数量、字体、颜色与缩放都能改，也能导入部分搜狗 `.ssf` 皮肤，不保证与原皮肤逐像素一致。
+
+<p align="center">
+  <img src="docs/assets/settings-general.png" alt="字流设置的“常用”页：简繁、标点、中英文默认状态，以及拼音方案、简拼、纠错和模糊音。" width="760"><br>
+  <sub>WinUI 3 设置程序</sub>
+</p>
 
 ## 三步开始试用
 
@@ -50,13 +65,18 @@
 | 搜狗 `.ssf` 的资源与布局映射 | [SSF 兼容说明](docs/sogou-ssf-mapping.md) |
 | Rime 方案与第一方数据覆盖 | [字流数据层](data/ziliu/README.md) |
 
+<a id="源码版新增"></a>
+
 ## 源码版新增（尚未进入 Alpha 包）
 
 下面这些在 `main` 源码里，公开的 `0.1.0-alpha.1` 安装包还没有：
 
-- **三套拼音方案：** 雾凇拼音、白霜拼音、万象拼音，在设置里切换；白霜带保守的邻键纠错。后两套的数据需先运行 `scripts/fetch-rime-schemes.ps1`。见[方案说明](docs/RIME-SCHEMES.md)。
+- **三套拼音方案：** 雾凇拼音、白霜拼音、万象拼音，在设置里切换；白霜带保守的邻键纠错，常用单字的首选不会被偶尔选过的同音字挤掉。后两套的数据需先运行 `scripts/fetch-rime-schemes.ps1`。见[方案说明](docs/RIME-SCHEMES.md)。
 - **简拼与打反：** 全拼和首字母可以混打，一个音节内相邻字母打反也能识别。
 - **符号和表情：** 打拼音就能输入，固定排在第五个候选及之后；候选栏用专门的字体显示彩色表情和数学符号。
+- **中英提示：** 按切换键后，光标下方短暂显示“中”或“英”。
+- **更跟手的候选栏：** 宽度变化跟随打字速度；候选字体缺的生僻字优先用黑体补上。
+- **新的设置界面：** 重新整理了布局，主题列表直接显示皮肤缩略图。
 - **繁体输出：** 使用台湾正体字形。
 - **选词日志：** 默认开启，只在本机加密保存，保留 6 个月，可在设置里关闭；另有不含句子的月度统计工具，写入本机的 Google Drive 同步文件夹。见[日志说明](docs/USAGE-LOG.md)与[每月更新](docs/MONTHLY-UPDATE.md)。
 - **隐私程序：** 可指定一些程序，在其中照常输入但不学习、不记录。
@@ -93,7 +113,7 @@ TSF 负责与应用交互，Broker 承载输入会话，候选栏呈现结果，
 
 [报告问题](https://github.com/matsuokajuri/Ziliu-IME/issues/new) · [贡献指南](CONTRIBUTING.md) · [安全问题](SECURITY.md)
 
-感谢 [Rime](https://github.com/rime/librime)、[雾凇拼音](https://github.com/iDvel/rime-ice)及相关上游项目。字流沿用现有 [GPL-3.0-only](LICENSE) 声明；依赖保留各自许可，见[第三方声明](THIRD_PARTY_NOTICES.md)。本页原创 SVG 按仓库现有许可证提供。
+感谢 [Rime](https://github.com/rime/librime)、[雾凇拼音](https://github.com/iDvel/rime-ice)及相关上游项目。字流沿用现有 [GPL-3.0-only](LICENSE) 声明；依赖保留各自许可，见[第三方声明](THIRD_PARTY_NOTICES.md)。本页原创图片按仓库现有许可证提供。
 
 <a id="english"></a>
 
@@ -101,4 +121,4 @@ TSF 负责与应用交互，Broker 承载输入会话，候选栏呈现结果，
 
 **Ziliu (字流)** is a native Chinese input method for Windows, combining librime and Rime Ice with TSF integration, a customizable candidate window, WinUI 3 settings and partial Sogou SSF skin support. This is the main source repository. Visit the [official website](https://ziliu-ime.matsuokajuri.chatgpt.site) for a product overview.
 
-The [Alpha download](https://github.com/matsuokajuri/Ziliu-IME/releases/tag/v0.1.0-alpha.1) is **unsigned and test-only**, for Windows 11 x64. Start with the [installation guide](docs/getting-started.md) or [development guide](docs/DEVELOPMENT.md). Contextual ranking remains research; no model or demonstrated AI improvement is released. The cover is original concept art, not a product screenshot. The project retains its existing [GPL v3 license](LICENSE).
+The [Alpha download](https://github.com/matsuokajuri/Ziliu-IME/releases/tag/v0.1.0-alpha.1) is **unsigned and test-only**, for Windows 11 x64. Start with the [installation guide](docs/getting-started.md) or [development guide](docs/DEVELOPMENT.md). Contextual ranking remains research; no model or demonstrated AI improvement is released. The candidate windows on this page are drawn by the product's own rendering code from `main`, which is newer than the Alpha package. The project retains its existing [GPL v3 license](LICENSE).
