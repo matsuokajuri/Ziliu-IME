@@ -1,8 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-hero-dark.png">
-    <img src="docs/assets/readme-hero-light.png" alt="字流：Windows 原生中文输入法。候选栏里输入 rangwenziliudong，首选是“让文字流动”。" width="100%">
-  </picture>
+  <img src="docs/assets/ziliu-logo.svg" alt="字流 logo：一横渐成流水的三道墨线。" width="128" height="128">
 </p>
 
 <h1 align="center">字流 / Ziliu</h1>
@@ -22,6 +19,13 @@
   <a href="docs/DEVELOPMENT.md">开发文档</a> ·
   <a href="https://github.com/matsuokajuri/Ziliu-IME/issues">问题反馈</a> ·
   <a href="#english">English</a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-hero-dark.png">
+    <img src="docs/assets/readme-hero-light.png" alt="字流：Windows 原生中文输入法。候选栏里输入 rangwenziliudong，首选是“让文字流动”。" width="100%">
+  </picture>
 </p>
 
 > [!NOTE]
