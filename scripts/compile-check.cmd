@@ -40,6 +40,8 @@ call :compile "!ROOT!\src\core\src\session_host.cpp" core_session_host /I"!ROOT!
 if errorlevel 1 exit /b !errorlevel!
 call :compile "!ROOT!\src\core\src\theme_manifest.cpp" core_theme_manifest /I"!ROOT!\src\core\include"
 if errorlevel 1 exit /b !errorlevel!
+call :compile "!ROOT!\src\core\src\theme_sign.cpp" core_theme_sign /I"!ROOT!\src\core\include"
+if errorlevel 1 exit /b !errorlevel!
 call :compile "!ROOT!\src\core\src\theme_catalog.cpp" core_theme_catalog /I"!ROOT!\src\core\include"
 if errorlevel 1 exit /b !errorlevel!
 call :compile "!ROOT!\src\ipc\src\pipe_client.cpp" ipc_client /I"!ROOT!\src\core\include" /I"!ROOT!\src\ipc\include"

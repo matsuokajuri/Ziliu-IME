@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ziliu/core/settings.h"
+#include "ziliu/core/theme_sign.h"
 
 #include <windows.h>
 
@@ -28,7 +28,7 @@ class ModeIndicator final {
   // `host_caret` is where the host says the caret is. Like the candidate window
   // this prefers the answer of UI Automation, which it waits for only briefly.
   void Show(bool chinese_mode, HWND owner, const std::optional<RECT>& host_caret,
-            core::ThemeMode theme_mode);
+            const core::ThemeSign& sign);
   // Gives way at once: the user types on, or the focus moved.
   void Hide();
 
@@ -51,7 +51,7 @@ class ModeIndicator final {
   std::shared_ptr<CandidateFrameClock> clock_;
   std::optional<RECT> host_caret_;
   bool chinese_mode_ = true;
-  bool dark_ = false;
+  core::ThemeSign sign_;
   bool waiting_ = false;
   float scale_ = 1.0F;
   float opacity_ = 0.0F;

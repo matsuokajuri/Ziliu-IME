@@ -129,6 +129,9 @@
     <ClCompile Include="..\core\src\theme_manifest.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="..\core\src\theme_sign.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="..\ui\src\candidate_window.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>

@@ -1563,32 +1563,97 @@ LRESULT CandidateWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lpara
   }
 }
 
-void CandidateWindow::RefreshTheme(std::string_view theme_id) {
-  theme_manifest_ = core::MakeDefaultThemeManifest();
-  theme_directory_.clear();
-  theme_retry_tick_ = GetTickCount64();
-  if (theme_id != theme_manifest_.id) {
-    const auto themes_directory = ThemesDirectoryPath();
-    if (themes_directory.has_value()) {
-      const auto installed = core::LoadInstalledTheme(*themes_directory, theme_id);
-      if (installed.has_value()) {
-        theme_manifest_ = installed->manifest;
-        theme_directory_ = installed->directory;
-      }
+CandidateWindow::LoadedTheme CandidateWindow::LoadTheme(std::string_view theme_id) const {
+  LoadedTheme theme{core::MakeDefaultThemeManifest(), {}};
+  if (theme_id == theme.manifest.id) return theme;
+  const auto themes_directory = ThemesDirectoryPath();
+  if (themes_directory.has_value()) {
+    const auto installed = core::LoadInstalledTheme(*themes_directory, theme_id);
+    if (installed.has_value()) {
+      theme.manifest = installed->manifest;
+      theme.directory = installed->directory;
     }
-    if (theme_manifest_.id != theme_id && theme_resource_loader_) {
-      const auto contents = theme_resource_loader_(theme_id, {});
-      if (contents.has_value()) {
-        const std::string json(reinterpret_cast<const char*>(contents->data()),
-                               contents->size());
-        const auto parsed = core::ParseThemeManifest(json);
-        if (parsed.ok() && parsed.manifest.id == theme_id) {
-          theme_manifest_ = parsed.manifest;
-        }
+  }
+  if (theme.manifest.id != theme_id && theme_resource_loader_) {
+    const auto contents = theme_resource_loader_(theme_id, {});
+    if (contents.has_value()) {
+      const std::string json(reinterpret_cast<const char*>(contents->data()), contents->size());
+      const auto parsed = core::ParseThemeManifest(json);
+      if (parsed.ok() && parsed.manifest.id == theme_id) {
+        theme.manifest = parsed.manifest;
       }
     }
   }
+  return theme;
+}
+
+void CandidateWindow::RefreshTheme(std::string_view theme_id) {
+  auto theme = LoadTheme(theme_id);
+  theme_manifest_ = std::move(theme.manifest);
+  theme_directory_ = std::move(theme.directory);
+  theme_retry_tick_ = GetTickCount64();
   theme_initialized_ = true;
+}
+
+core::ThemeSign CandidateWindow::ResolveSign(const core::Settings& persisted_settings) {
+  const core::Settings settings =
+      core::ResolveEffectiveCandidateAppearanceSettings(persisted_settings);
+  const bool dark = UseDarkTheme(settings.theme_mode);
+  if (sign_cache_ && sign_cache_->dark == dark && sign_cache_->settings == settings &&
+      (sign_cache_->complete || GetTickCount64() - sign_cache_->tick < 1000)) {
+    return sign_cache_->sign;
+  }
+  const LoadedTheme theme =
+      theme_initialized_ && theme_manifest_.id == settings.active_theme_id
+          ? LoadedTheme{theme_manifest_, theme_directory_}
+          : LoadTheme(settings.active_theme_id);
+  const core::ThemeManifest native = core::MakeDefaultThemeManifest();
+  const auto appearance_of = [dark](const core::ThemeManifest& manifest) -> const auto& {
+    return dark && manifest.dark.has_value() ? *manifest.dark : manifest.light;
+  };
+  const auto& appearance = appearance_of(theme.manifest);
+  const auto& background = settings.candidate_layout == core::CandidateLayout::kHorizontal
+                               ? appearance.horizontal.background
+                               : appearance.vertical.background;
+  SignCache result{settings, dark, theme.manifest.id == settings.active_theme_id,
+                   GetTickCount64(), {}};
+  if (settings.custom_candidate_colors) {
+    const auto configured = core::ResolveCandidatePalette(settings, dark);
+    core::ThemePalette palette;
+    palette.background = configured.candidate_background_color;
+    palette.candidate_text = configured.candidate_text_color;
+    palette.highlighted_candidate_text = configured.highlighted_candidate_color;
+    palette.separator = configured.muted_color;
+    result.sign = core::MakeThemeSign(palette, dark);
+  } else if (theme.manifest.id == core::kDefaultThemeId ||
+             (theme.manifest.source_format == "sogou-ssf" && !background.has_value())) {
+    // Where the candidates fall back to the native look, so does the sign.
+    result.sign = core::MakeThemeSign(appearance_of(native).palette, dark);
+  } else {
+    result.sign = core::MakeThemeSign(appearance.palette, dark);
+    if (background.has_value()) {
+      result.complete = false;
+      Microsoft::WRL::ComPtr<IWICBitmap> image;
+      if (EnsureImagingFactory()) {
+        image = LoadThemeImage(theme.manifest, theme.directory, background->asset);
+      }
+      UINT width = 0;
+      UINT height = 0;
+      if (image != nullptr && SUCCEEDED(image->GetSize(&width, &height)) && width != 0 &&
+          height != 0 && width <= 8192 && height <= 8192) {
+        std::vector<std::uint32_t> pixels(static_cast<std::size_t>(width) * height);
+        if (SUCCEEDED(image->CopyPixels(nullptr, width * 4, static_cast<UINT>(pixels.size() * 4),
+                                        reinterpret_cast<BYTE*>(pixels.data())))) {
+          result.sign = core::MakeThemeSign(appearance.palette, dark, {pixels, width, height},
+                                            background->stretch);
+          result.complete = true;
+        }
+      }
+    }
+    result.sign.font_family = appearance.typography.chinese_font_family;
+  }
+  sign_cache_ = std::move(result);
+  return sign_cache_->sign;
 }
 
 bool CandidateWindow::UsesNativeDefaultTheme() const noexcept {
@@ -1702,21 +1767,20 @@ bool CandidateWindow::EnsureImagingFactory() {
                                     IID_PPV_ARGS(imaging_factory_.ReleaseAndGetAddressOf())));
 }
 
-Microsoft::WRL::ComPtr<ID2D1Bitmap> CandidateWindow::LoadThemeBitmap(
+Microsoft::WRL::ComPtr<IWICBitmap> CandidateWindow::LoadThemeImage(
+    const core::ThemeManifest& manifest, const std::filesystem::path& directory,
     std::string_view asset) const {
-  Microsoft::WRL::ComPtr<ID2D1Bitmap> bitmap;
-  if (asset.empty() || imaging_factory_ == nullptr ||
-      render_target_ == nullptr) {
-    return bitmap;
+  if (asset.empty() || imaging_factory_ == nullptr) {
+    return nullptr;
   }
   Microsoft::WRL::ComPtr<IWICBitmapDecoder> decoder;
   std::optional<std::vector<std::byte>> remote_bytes;
   Microsoft::WRL::ComPtr<IWICStream> remote_stream;
-  if (theme_directory_.empty()) {
+  if (directory.empty()) {
     if (!theme_resource_loader_ || !core::IsSafeThemeAssetPath(asset)) {
-      return bitmap;
+      return nullptr;
     }
-    remote_bytes = theme_resource_loader_(theme_manifest_.id, asset);
+    remote_bytes = theme_resource_loader_(manifest.id, asset);
     if (!remote_bytes.has_value() || remote_bytes->empty() ||
         remote_bytes->size() > std::numeric_limits<DWORD>::max() ||
         FAILED(imaging_factory_->CreateStream(remote_stream.GetAddressOf())) ||
@@ -1726,14 +1790,14 @@ Microsoft::WRL::ComPtr<ID2D1Bitmap> CandidateWindow::LoadThemeBitmap(
         FAILED(imaging_factory_->CreateDecoderFromStream(
             remote_stream.Get(), nullptr, WICDecodeMetadataCacheOnLoad,
             decoder.GetAddressOf()))) {
-      return bitmap;
+      return nullptr;
     }
   } else {
     const std::wstring asset_name = Utf8ToWide(asset);
     if (asset_name.empty()) {
-      return bitmap;
+      return nullptr;
     }
-    const std::filesystem::path asset_path = theme_directory_ / asset_name;
+    const std::filesystem::path asset_path = directory / asset_name;
     std::error_code status_error;
     const auto status = std::filesystem::symlink_status(asset_path, status_error);
     if (status_error || !std::filesystem::is_regular_file(status) ||
@@ -1741,23 +1805,36 @@ Microsoft::WRL::ComPtr<ID2D1Bitmap> CandidateWindow::LoadThemeBitmap(
         FAILED(imaging_factory_->CreateDecoderFromFilename(
             asset_path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnLoad,
             decoder.GetAddressOf()))) {
-      return bitmap;
+      return nullptr;
     }
   }
   Microsoft::WRL::ComPtr<IWICBitmapFrameDecode> frame;
   if (FAILED(decoder->GetFrame(0, frame.GetAddressOf()))) {
-    return bitmap;
+    return nullptr;
   }
   Microsoft::WRL::ComPtr<IWICFormatConverter> converter;
   if (FAILED(imaging_factory_->CreateFormatConverter(converter.GetAddressOf())) ||
       FAILED(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppPBGRA,
                                    WICBitmapDitherTypeNone, nullptr, 0.0,
                                    WICBitmapPaletteTypeCustom))) {
-    return bitmap;
+    return nullptr;
   }
   Microsoft::WRL::ComPtr<IWICBitmap> detached;
   if (FAILED(imaging_factory_->CreateBitmapFromSource(
           converter.Get(), WICBitmapCacheOnLoad, detached.GetAddressOf()))) {
+    return nullptr;
+  }
+  return detached;
+}
+
+Microsoft::WRL::ComPtr<ID2D1Bitmap> CandidateWindow::LoadThemeBitmap(
+    std::string_view asset) const {
+  Microsoft::WRL::ComPtr<ID2D1Bitmap> bitmap;
+  if (render_target_ == nullptr) {
+    return bitmap;
+  }
+  const auto image = LoadThemeImage(theme_manifest_, theme_directory_, asset);
+  if (image == nullptr) {
     return bitmap;
   }
 
@@ -1768,7 +1845,7 @@ Microsoft::WRL::ComPtr<ID2D1Bitmap> CandidateWindow::LoadThemeBitmap(
                         D2D1_ALPHA_MODE_PREMULTIPLIED),
       bitmap_dpi, bitmap_dpi);
   if (FAILED(render_target_->CreateBitmapFromWicBitmap(
-          detached.Get(), &properties, bitmap.GetAddressOf()))) {
+          image.Get(), &properties, bitmap.GetAddressOf()))) {
     bitmap.Reset();
   }
   return bitmap;

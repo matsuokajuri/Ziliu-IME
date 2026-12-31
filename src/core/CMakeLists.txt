@@ -10,7 +10,8 @@ add_library(ziliu_core STATIC
   src/user_patch.cpp
   src/evaluation.cpp
   src/theme_catalog.cpp
-  src/theme_manifest.cpp)
+  src/theme_manifest.cpp
+  src/theme_sign.cpp)
 
 target_include_directories(ziliu_core PUBLIC include)
 ziliu_configure_target(ziliu_core)

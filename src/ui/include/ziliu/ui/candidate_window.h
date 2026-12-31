@@ -3,6 +3,7 @@
 #include "ziliu/core/engine.h"
 #include "ziliu/core/settings.h"
 #include "ziliu/core/theme_manifest.h"
+#include "ziliu/core/theme_sign.h"
 
 #include <d2d1.h>
 #include <dwrite.h>
@@ -43,6 +44,9 @@ class CandidateWindow final {
   using ThemeResourceLoader = std::function<std::optional<std::vector<std::byte>>(
       std::string_view theme_id, std::string_view resource)>;
   void SetThemeResourceLoader(ThemeResourceLoader loader);
+  // The 中/英 sign in the style that candidates have with these settings. Reads the
+  // image of a skin only when something about it changed.
+  [[nodiscard]] core::ThemeSign ResolveSign(const core::Settings& settings);
   void Hide();
 
  static LRESULT CALLBACK WindowProcedure(HWND window, UINT message, WPARAM wparam,
@@ -119,6 +123,18 @@ class CandidateWindow final {
                     const RECT* preview_bounds, const core::Settings& settings,
                     std::size_t page_offset);
   LRESULT HandleMessage(UINT message, WPARAM wparam, LPARAM lparam);
+  struct LoadedTheme {
+    core::ThemeManifest manifest;
+    std::filesystem::path directory;
+  };
+  struct SignCache {
+    core::Settings settings;
+    bool dark = false;
+    bool complete = false;
+    ULONGLONG tick = 0;
+    core::ThemeSign sign;
+  };
+  [[nodiscard]] LoadedTheme LoadTheme(std::string_view theme_id) const;
   void RefreshTheme(std::string_view theme_id);
   [[nodiscard]] bool UsesSogouRendering() const noexcept;
   [[nodiscard]] bool UsesNativeDefaultTheme() const noexcept;
@@ -130,6 +146,9 @@ class CandidateWindow final {
   [[nodiscard]] float CoordinateScale() const noexcept;
   [[nodiscard]] float ThemeUnitScale() const;
   bool EnsureImagingFactory();
+  [[nodiscard]] Microsoft::WRL::ComPtr<IWICBitmap> LoadThemeImage(
+      const core::ThemeManifest& manifest, const std::filesystem::path& directory,
+      std::string_view asset) const;
   [[nodiscard]] Microsoft::WRL::ComPtr<ID2D1Bitmap> LoadThemeBitmap(
       std::string_view asset) const;
   [[nodiscard]] ButtonBitmaps LoadButtonBitmaps(
@@ -202,6 +221,7 @@ class CandidateWindow final {
   core::ThemeManifest theme_manifest_;
   std::filesystem::path theme_directory_;
   ThemeResourceLoader theme_resource_loader_;
+  std::optional<SignCache> sign_cache_;
   D2D1_RECT_F expand_button_bounds_{};
   D2D1_RECT_F menu_button_bounds_{};
   bool expand_button_hovered_ = false;

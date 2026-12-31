@@ -2312,7 +2312,8 @@ void TextService::ShowModeIndicator(TfEditCookie cookie, ITfContext* context) {
       }
     }
   }
-  state_->mode_indicator.Show(state_->chinese_mode, owner, caret, state_->settings.theme_mode);
+  state_->mode_indicator.Show(state_->chinese_mode, owner, caret,
+                              state_->candidate_window.ResolveSign(state_->settings));
 }
 
 STDMETHODIMP TextService::OnPreservedKey(ITfContext* context, REFGUID guid, BOOL* eaten) {

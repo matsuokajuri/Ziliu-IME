@@ -59,7 +59,7 @@ add_test(NAME ziliu_ui_preview_window_tests COMMAND ziliu_ui_preview_window_test
 set_tests_properties(ziliu_ui_preview_window_tests PROPERTIES TIMEOUT 20)
 
 add_executable(ziliu_ui_mode_indicator_tests ui_mode_indicator_tests.cpp)
-target_link_libraries(ziliu_ui_mode_indicator_tests PRIVATE ziliu_ui)
+target_link_libraries(ziliu_ui_mode_indicator_tests PRIVATE ziliu_ui ole32)
 ziliu_configure_target(ziliu_ui_mode_indicator_tests)
 add_test(NAME ziliu_ui_mode_indicator_tests COMMAND ziliu_ui_mode_indicator_tests)
 
@@ -115,6 +115,11 @@ target_link_libraries(ziliu_theme_manifest_tests PRIVATE ziliu_core)
 ziliu_configure_target(ziliu_theme_manifest_tests)
 
 add_test(NAME ziliu_theme_manifest_tests COMMAND ziliu_theme_manifest_tests)
+
+add_executable(ziliu_theme_sign_tests theme_sign_tests.cpp)
+target_link_libraries(ziliu_theme_sign_tests PRIVATE ziliu_core)
+ziliu_configure_target(ziliu_theme_sign_tests)
+add_test(NAME ziliu_theme_sign_tests COMMAND ziliu_theme_sign_tests)
 
 add_executable(ziliu_sogou_theme_tests sogou_theme_tests.cpp)
 target_link_libraries(ziliu_sogou_theme_tests PRIVATE ziliu_core)

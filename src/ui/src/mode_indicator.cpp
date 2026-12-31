@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <iterator>
+#include <string>
 
 namespace ziliu::ui {
 namespace {
@@ -40,6 +41,32 @@ std::optional<RECT> SystemCaret() {
   RECT caret = info.rcCaret;
   MapWindowPoints(info.hwndCaret, nullptr, reinterpret_cast<POINT*>(&caret), 2);
   return caret;
+}
+
+// The font of the skin, where it is installed and has the character.
+std::wstring SignFont(IDWriteFactory* factory, const std::string& family, wchar_t character) {
+  using Microsoft::WRL::ComPtr;
+  std::wstring name(family.size(), L'\0');
+  name.resize(static_cast<std::size_t>(
+      family.empty() ? 0
+                     : MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, family.data(),
+                                           static_cast<int>(family.size()), name.data(),
+                                           static_cast<int>(name.size()))));
+  ComPtr<IDWriteFontCollection> fonts;
+  ComPtr<IDWriteFontFamily> found;
+  ComPtr<IDWriteFont> font;
+  UINT32 index = 0;
+  BOOL exists = FALSE;
+  if (!name.empty() && SUCCEEDED(factory->GetSystemFontCollection(fonts.GetAddressOf())) &&
+      SUCCEEDED(fonts->FindFamilyName(name.c_str(), &index, &exists)) && exists &&
+      SUCCEEDED(fonts->GetFontFamily(index, found.GetAddressOf())) &&
+      SUCCEEDED(found->GetFirstMatchingFont(DWRITE_FONT_WEIGHT_SEMI_BOLD,
+                                            DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+                                            font.GetAddressOf())) &&
+      SUCCEEDED(font->HasCharacter(character, &exists)) && exists) {
+    return name;
+  }
+  return L"Microsoft YaHei UI";
 }
 
 }  // namespace
@@ -82,10 +109,10 @@ bool ModeIndicator::Create(HWND owner) {
 }
 
 void ModeIndicator::Show(bool chinese_mode, HWND owner, const std::optional<RECT>& host_caret,
-                         core::ThemeMode theme_mode) {
+                         const core::ThemeSign& sign) {
   if (!Create(owner)) return;
   chinese_mode_ = chinese_mode;
-  dark_ = UseDarkTheme(theme_mode);
+  sign_ = sign;
   host_caret_ = host_caret;
   if (host_caret_ && host_caret_->bottom <= host_caret_->top) host_caret_.reset();
   KillTimer(window_, kHoldTimer);
@@ -251,6 +278,8 @@ bool ModeIndicator::Draw() {
     size_ = size;
   }
   using Microsoft::WRL::ComPtr;
+  const wchar_t character = chinese_mode_ ? L'中' : L'英';
+  const std::wstring font = SignFont(dwrite_.Get(), sign_.font_family, character);
   ComPtr<ID2D1DCRenderTarget> target;
   ComPtr<ID2D1SolidColorBrush> brush;
   ComPtr<IDWriteTextFormat> format;
@@ -262,7 +291,7 @@ bool ModeIndicator::Draw() {
   if (FAILED(d2d_->CreateDCRenderTarget(&properties, target.GetAddressOf())) ||
       FAILED(target->BindDC(memory_dc_, &bounds)) ||
       FAILED(target->CreateSolidColorBrush(D2D1::ColorF(0), brush.GetAddressOf())) ||
-      FAILED(dwrite_->CreateTextFormat(L"Microsoft YaHei UI", nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD,
+      FAILED(dwrite_->CreateTextFormat(font.c_str(), nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD,
                                        DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 16.0F,
                                        L"zh-CN", format.GetAddressOf()))) {
     return false;
@@ -274,17 +303,20 @@ bool ModeIndicator::Draw() {
                                           kShadowMargin + kContentSize);
   target->BeginDraw();
   target->Clear(D2D1::ColorF(0.0F, 0.0F, 0.0F, 0.0F));
-  detail::DrawNativeCandidateShadow(d2d_.Get(), target.Get(), content, kCornerRadius, 1.0F, dark_);
-  brush->SetColor(D2D1::ColorF(dark_ ? 0x1B2A26 : 0xF7F7F1));
+  detail::DrawNativeCandidateShadow(d2d_.Get(), target.Get(), content, kCornerRadius, 1.0F,
+                                    sign_.dark);
+  brush->SetColor(D2D1::ColorF(sign_.background & 0xFFFFFFU));
   target->FillRoundedRectangle({content, kCornerRadius, kCornerRadius}, brush.Get());
-  brush->SetColor(D2D1::ColorF(dark_ ? 0x3A524B : 0xCFDBD4));
-  const D2D1_RECT_F border = D2D1::RectF(content.left + 0.5F, content.top + 0.5F,
-                                         content.right - 0.5F, content.bottom - 0.5F);
-  target->DrawRoundedRectangle({border, kCornerRadius - 0.5F, kCornerRadius - 0.5F}, brush.Get());
-  brush->SetColor(chinese_mode_ ? D2D1::ColorF(dark_ ? 0x6CC3B0 : 0x287B6C)
-                                : D2D1::ColorF(dark_ ? 0xE6EFE9 : 0x243A36));
+  brush->SetColor(D2D1::ColorF(sign_.border & 0xFFFFFFU));
+  const float inset = sign_.border_width / 2.0F;
+  const D2D1_RECT_F border = D2D1::RectF(content.left + inset, content.top + inset,
+                                         content.right - inset, content.bottom - inset);
+  target->DrawRoundedRectangle({border, kCornerRadius - inset, kCornerRadius - inset}, brush.Get(),
+                               sign_.border_width);
+  brush->SetColor(
+      D2D1::ColorF((chinese_mode_ ? sign_.chinese_text : sign_.english_text) & 0xFFFFFFU));
   target->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
-  target->DrawText(chinese_mode_ ? L"中" : L"英", 1, format.Get(), content, brush.Get());
+  target->DrawText(&character, 1, format.Get(), content, brush.Get());
   return SUCCEEDED(target->EndDraw());
 }
 
